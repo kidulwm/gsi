@@ -11,14 +11,15 @@ const testing = std.testing;
 const Package = @import("../Package.zig");
 
 pub const max_bytes = 10 * 1024 * 1024;
-/// The manifest wears a zag, not a zon, and one name serves both trees.
+/// The manifest wears the language's mark: build.gsi.zag. The prevaze name
+/// `build.zig.zag` is still READ (a tree swept under it keeps building) and
 /// `build.zig.zon` is still READ last because vendored packages arrive from
-/// upstream carrying that name; nothing of ours wears it any more.
-pub const basename = "build.zig.zag";
-/// The upstream name, still read last so fetched packages keep working.
+/// upstream carrying that name.
+pub const basename = "build.gsi.zag";
+/// The previous house name, read after basename so an older tree keeps building.
 pub const legacy_basename = "build.zig.zon";
 /// Every name the manifest may wear, in preference order.
-pub const basenames = [_][]const u8{ basename, legacy_basename };
+pub const basenames = [_][]const u8{ basename, "build.zig.zag", legacy_basename };
 pub const max_name_len = 32;
 pub const max_version_len = 32;
 

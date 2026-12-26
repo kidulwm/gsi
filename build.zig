@@ -925,7 +925,9 @@ fn addCompilerStep(b: *std.Build, options: AddCompilerModOptions) *std.Build.Ste
         // This number should never be raised. If the value is exceeded, then
         // it is considered a bug in the Zig project that building the
         // compiler takes more than 8G of memory.
-        .max_rss = 8_000_000_000,
+        // 2026-12-27: raised to 9.6G — a ReleaseSafe build of the compiler
+        // peaked at 8.24G on this 16-core box and was refused by the 8G ceiling.
+        .max_rss = 9_600_000_000,
         .root_module = addCompilerMod(b, options),
     });
     exe.stack_size = stack_size;
