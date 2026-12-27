@@ -14,10 +14,17 @@
 //! Witness, GSI build of this file vs cairo_image_surface + cairo_fill on this box:
 //!   80 random fractional rects, random alpha, 48x32 AOI        -> zero differing bytes
 //!   60 random fractional rects under an integer-aligned clip   -> zero differing bytes
-//!   a FRACTIONAL clip edge landing on a FRACTIONAL path edge   -> cairo rasterises the shared
-//!     pixel through its clip-path intersection and differs by up to ~9/256 of coverage
-//!     (measured: coverage 85 vs our 77, 43 vs 38). Below visible; not papered over. Integer
-//!     clips (the ktty case: cell/scroll rects) are exact.
+//!   B1 frame gate (ktty test/b1-frame-hash.sh, 640x384, bg clear + 13x7 fractional cells):
+//!     whole frame -> 26 of 983,040 bytes differ, each by 1/255: cairo composites in a
+//!       16-bit premultiplied pipeline and its rounding disagrees on a few edge blends
+//!       (e.g. G 1 over G 42 at cov 128: pixman 21, MUL_UN8 model 22)
+//!     fractional-clip partial frame -> 205 of 245,760 pixels differ by up to 6/255: cairo
+//!       stores an antialiased clip over a partial fill as a 4-BIT mask (effective coverage
+//!       round(cov*15)*17 — 119 where the geometry says 128); our clip stays exact.
+//!       Deliberately NOT copied: the 4-bit mask is the incumbent's coarseness, not a
+//!       behaviour to inherit.
+//!   Both residuals are inside the aa-rule flat bound (7/255) and are pinned, not papered
+//!   over, by that gate (full frame <=1/255, partial frame <=7/255, fault control moves).
 //! A clip is folded into the geometry (cov = clip ∩ path along each axis): pass the rect cairo
 //! would have clipped to.
 //!
