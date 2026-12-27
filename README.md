@@ -66,7 +66,7 @@ compiler you used before rewriting anything. [TRAPS.md](docs/GSI/TRAPS.md) has t
 
 ## Build the compiler
 
-[`BUILD-KIG.md`](BUILD-KIG.md) is the whole story — prerequisites, the seed binary for the first
+[`BUILD-GSI.md`](BUILD-GSI.md) is the whole story — prerequisites, the seed binary for the first
 build, the LLVM build, and how to verify `k/` is live. About twenty minutes on sixteen cores, most of
 it one long link. Once the compiler builds once, **it builds itself**: point `PATH` at `gsi-out/bin`
 and rebuild. (That file keeps its historical name; the content is current.)

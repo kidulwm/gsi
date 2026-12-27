@@ -3,7 +3,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const Reader = std.Io.Reader;
 const Limit = std.Io.Limit;
-const zstd = @import("../zstd.gsi");
+const zstd = @import("../zstd.zig");
 const Writer = std.Io.Writer;
 
 input: *Reader,

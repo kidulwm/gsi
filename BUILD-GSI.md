@@ -1,11 +1,30 @@
-# Building Kig
+# Building GSI
 
-Kig is the Kidul Zig toolchain: Zig, with Z swapped for K. The compiler reports itself as `kig`,
-takes `.kig` source files (and still `.aig`, and `.zig` — the standard library is Zig's), installs
-to `kig-out/`, and exposes the house namespace as `std.k`.
+GSI is the Kidul base language; the **Kig** compiler builds it. Kig is Zig, with Z swapped for K:
+the compiler reports itself as `kig`, takes `.gsi` sources (and still `.kig`, `.aig` and `.zig` —
+legacy marks, accepted so an unswept tree still builds), installs to `kig-out/`, and exposes the
+house namespace as `std.k`. The std root file is `std.gsi`.
 
 This document is the whole story of getting a working `kig` out of this tree on a machine that has
 never seen it. Every command below was run in this tree; results are quoted where they matter.
+
+## What is HOST and what is OURS
+
+This document is about the **build machine**. It is not KSD code, and none of the build steps below
+is deployed to the drive or lives in any Kidul repository:
+
+- the **seed** compiler is an upstream Zig 0.17.0 release binary downloaded from ziglang.org. It is
+  a host tool, used exactly once, and lives wherever that machine keeps it (on this host,
+  `~/dev/tools/zig-0.17.0/zig` — a host path, never a path in this tree and never on KSD);
+- **LLVM 22**, `cmake` and the C/C++ toolchain are host system software (the distro's job), not
+  KSD's;
+- `build-llvm/` is a host build directory (a CMake build of `zigcpp`), not source;
+- `~/.cache/zig-seed` is a host cache directory.
+
+What IS ours is everything built from this tree: `kig-out/bin/kig`, its shipped std
+(`kig-out/lib/zig/std/`, with `std.gsi` at its root and the `k` namespace beside it) and the
+applications built with it. KSD carries **only the built binaries** — never the seed, never LLVM,
+never a build tree.
 
 ## Why it is worth building on Kig
 
@@ -57,7 +76,7 @@ Give Kig its own cache so the seed and the fork do not fight over `~/.cache/zig`
     ./patches/apply.sh                 # the Kig layer, idempotent
     $ZIG build --prefix kig-out        # artefact: kig-out/bin/kig
 
-This builds the compiler with the default backend and is enough for pure-Zig work.
+This builds the compiler with the default backend and is enough for pure-GSI work.
 
 ## Full build, with LLVM (the one that ships)
 
@@ -95,7 +114,7 @@ only: measured at **4.5 s**, compiler byte-identical afterwards.
     kig-out/bin/kig version                    # 0.17.1-dev.<n>+<sha>
     ldd kig-out/bin/kig | grep -c libLLVM      # 6 LLVM/clang/lld libs on a full build
     kig-out/bin/kig build-exe -fllvm --cache-dir ./.cache-probe \
-      -femit-bin=./hello hello.kig && ./hello  # llvm-ok
+      -femit-bin=./hello hello.gsi && ./hello  # llvm-ok
 
 `-fllvm` failing while `version` succeeds means you built without LLVM. Check `ldd`, not the version
 string: the version string is the same either way.
@@ -104,13 +123,27 @@ And the `k/` namespace must be live:
 
     const std = @import("std");
     pub fn main() void {
-        const k = std.k;      // Kig: k/ rides inside std
+        const k = std.k;      // k/ rides inside std (k/k.gsi, beside std.gsi)
         _ = k;
     }
 
 A Kidul repository refuses to build unless it can see that namespace; the guard is
 `!@hasDecl(std, "k")` → "build refused: not Kig". If you see "module 'k' not found", the install step
 or the `lib/std/k` symlink has regressed.
+
+## Mark (naming) — the language is GSI
+
+`kidulgames/docs/law/GSI.md` (LOCKED) is the naming authority: one name (GSI), and the mark is
+`.gsi`. In this tree that means, in particular:
+
+- the std root is **`lib/std/std.gsi`** (no `std.zig` twin — a twin is a copy the compiler would
+  compile beside the real one); every std file imports `"std.gsi"`;
+- the house namespace is **`k/k.gsi`**, re-exporting `fs.gsi` and `img.gsi` (and `raster.gsi` when it
+  lands) — no `.kig` names anywhere in `k/`;
+- the compiler still READS the legacy marks (`.kig`, `.aig`, `.zig` sources; `build.kig`,
+  `build.aig`, `build.zig` build scripts; the manifest is `build.zig.zag`) so unswept trees build;
+- the manifest `build.zig.zag` is the one surviving `zig` in our code base — the tribute to Zig for
+  the base code.
 
 ## Pin
 
@@ -131,14 +164,15 @@ so the fork pins the RELEASE tag, never a moving branch.
 
 ## Patch series
 
-`./patches/SERIES`, applied in order by `apply.sh`:
+`./patches/SERIES`, applied in order by `apply.sh`. The patches describe the pinned 0.17.0 base plus
+the Kig layer as it was first minted; the tree's HEAD carries the same layer under the current marks
+(`.gsi`, `std.gsi`, `k/k.gsi`), so `apply.sh` skips what is already applied:
 
 - **ACTIVE (0.17.0)**:
   - `0001-std-expose-a-namespace.patch` — `lib/std/std.zig`: `pub const a = @import("a/a.zig");`
     **superseded by 0005**, kept because 0005 applies on top of it.
-  - `0005-kig.patch` — the `.aig → .kig` layer: `a/` → `k/`, `pub const k = @import("k/k.kig");`,
-    `.kig` accepted at the five extension-gating sites, artefact named `kig`, install to `kig-out`.
-    `.aig` stays accepted as the legacy extension so an unswept tree still builds.
+  - `0005-kig.patch` — the namespace layer: `a/` → `k/`, the k re-export, the extension gates,
+    artefact named `kig`, install to `kig-out/`, with the legacy marks still accepted.
 - **OBSOLETE (0.16.0-only — archived, NOT applied)**:
   - `0002-default-lld-x86_64-glibc-sframe.patch` — 0.17's rewritten linker links glibc >= 2.39
     `.sframe` clean (verified glibc 2.44, `build-exe -lc` exit 0).
@@ -154,15 +188,16 @@ from-scratch build in an empty tree — no `kig-out`, no `aig-out`, one official
 real Kidul applications: a window-manager tree and a file browser both build clean.
 
 The `k/` namespace is young: `k.fs` is a wrapper over `std.Io.Dir` (io-explicit, plus a `*Here`
-convenience layer), and `k.img` is still a placeholder stub. It grows as the applications need it,
-and it never changes name when upstream moves.
+convenience layer), `k.img` is still a placeholder stub, and `k.raster` (the house rasteriser's flat
+path) is the first real pixel module. It grows as the applications need it, and it never changes
+name when upstream moves.
 
 ## Dogfood gate (before a Kig binary ships anywhere)
 
 1. `kig-out/bin/kig version` reports `0.17.1-dev.*`
 2. `ldd kig-out/bin/kig | grep libLLVM` is non-empty, and a `-fllvm` probe runs
 3. The applications it serves build with the produced binary, not just the seed
-4. `.kig` sources are accepted, and `.aig` still is, so old trees are not stranded
+4. `.gsi` sources are accepted, and `.kig`/`.aig` still are, so old trees are not stranded
 
 ## Laws
 

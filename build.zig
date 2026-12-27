@@ -55,7 +55,7 @@ pub fn build(b: *std.Build) !void {
         .name = "std",
         .zig_lib_dir = b.path("lib"),
         .root_module = b.createModule(.{
-            .root_source_file = b.path("lib/std/std.zig"),
+            .root_source_file = b.path("lib/std/std.gsi"),
             .target = target,
             .optimize = .debug,
         }),
@@ -187,7 +187,7 @@ pub fn build(b: *std.Build) !void {
 
         // kig: lib/std/k is a symlink to ../../k, and installDirectory copies files
         // without following directory symlinks. Without this, the installed std has
-        // no k namespace while std.zig imports "k/k.kig" -> every compile fails.
+        // no k namespace while std.gsi imports "k/k.gsi" -> every compile fails.
         b.installDirectory(.{
             .source_dir = b.path("k"),
             .install_dir = if (flat) .prefix else .lib,
@@ -580,7 +580,7 @@ pub fn build(b: *std.Build) !void {
         .test_filters = test_filters,
         .test_target_filters = test_target_filters,
         .test_extra_targets = test_extra_targets,
-        .root_src = "lib/std/std.zig",
+        .root_src = "lib/std/std.gsi",
         .name = "std",
         .desc = "Run the standard library tests",
         .optimize_modes = optimize_modes,
