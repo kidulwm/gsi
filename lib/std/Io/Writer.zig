@@ -3,7 +3,7 @@ const Writer = @This();
 const builtin = @import("builtin");
 const native_endian = builtin.target.cpu.arch.endian();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const Limit = std.Io.Limit;
 const File = std.Io.File;

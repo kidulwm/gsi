@@ -1,6 +1,6 @@
 const Step = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Build = std.Build;
 const assert = std.debug.assert;
 const Configuration = std.Build.Configuration;

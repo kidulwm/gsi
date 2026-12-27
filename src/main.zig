@@ -3352,7 +3352,7 @@ fn buildOutputType(
     // When you're testing std, the main module is std, and we need to avoid duplicating the module.
     const main_mod_is_std = main_mod.root.root == .zig_lib and
         mem.eql(u8, main_mod.root.sub_path, "std") and
-        mem.eql(u8, main_mod.root_src_path, "std.zig");
+        mem.eql(u8, main_mod.root_src_path, "std.gsi");
 
     const std_mod = m: {
         if (main_mod_is_std) break :m main_mod;

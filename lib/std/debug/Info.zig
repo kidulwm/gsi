@@ -7,7 +7,7 @@
 //! properties.
 const Info = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Path = std.Build.Cache.Path;

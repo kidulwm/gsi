@@ -3,7 +3,7 @@ const mem = @This();
 const builtin = @import("builtin");
 const native_endian = builtin.cpu.arch.endian();
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const debug = std.debug;
 const assert = debug.assert;
 const math = std.math;

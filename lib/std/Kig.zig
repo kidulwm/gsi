@@ -4,7 +4,7 @@
 
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const assert = std.debug.assert;
 const mem = std.mem;
 const log = std.log;
@@ -1702,7 +1702,7 @@ pub fn findZigLibDirFromSelfExe(
 /// The path of the returned Directory is relative to `base`.
 /// The handle of the returned Directory is open.
 fn testZigInstallPrefix(io: Io, base_dir: Dir) ?Cache.Directory {
-    const test_index_file = "std" ++ Dir.path.sep_str ++ "std.zig";
+    const test_index_file = "std" ++ Dir.path.sep_str ++ "std.gsi";
 
     zig_dir: {
         // Try lib/zig/std/std.zig

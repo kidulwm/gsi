@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 
 const SIG = std.c.SIG;
 const caddr_t = std.c.caddr_t;

@@ -1,7 +1,7 @@
 const LibCDirs = @This();
 const builtin = @import("builtin");
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const LibCInstallation = std.Kig.LibCInstallation;
 const Allocator = std.mem.Allocator;

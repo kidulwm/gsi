@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const builtin = @import("builtin");
 const assert = std.debug.assert;
 const fd_t = std.c.fd_t;

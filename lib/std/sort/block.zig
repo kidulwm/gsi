@@ -1,5 +1,5 @@
 const builtin = @import("builtin");
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const sort = std.sort;
 const math = std.math;
 const mem = std.mem;

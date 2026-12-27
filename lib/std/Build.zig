@@ -2,7 +2,7 @@ const Build = @This();
 
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Io = std.Io;
 const fs = std.fs;
 const mem = std.mem;

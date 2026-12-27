@@ -1,6 +1,6 @@
 const Coverage = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Hash = std.hash.Wyhash;

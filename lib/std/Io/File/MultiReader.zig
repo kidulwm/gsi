@@ -1,6 +1,6 @@
 const MultiReader = @This();
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const File = Io.File;
 const Allocator = std.mem.Allocator;

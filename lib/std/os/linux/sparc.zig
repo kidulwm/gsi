@@ -1,5 +1,5 @@
 const builtin = @import("builtin");
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const SYS = std.os.linux.SYS;
 
 pub const syscall_arg_t = u32;

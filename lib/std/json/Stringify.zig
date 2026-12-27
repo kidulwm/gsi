@@ -17,7 +17,7 @@
 //!  <objectFieldRawStream> = beginObjectFieldRaw ( stream.writeAll )* endObjectFieldRaw
 //! ```
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;

@@ -4,7 +4,7 @@
 //! any resources and it is copyable.
 
 const Query = @This();
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const builtin = @import("builtin");
 const assert = std.debug.assert;
 const Target = std.Target;

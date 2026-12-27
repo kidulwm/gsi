@@ -11,7 +11,7 @@
 // https://github.com/ARM-software/optimized-routines/blob/master/math/aarch64/advsimd/asinf.c
 // https://github.com/ARM-software/optimized-routines/blob/master/math/aarch64/advsimd/asin.c
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const mem = std.mem;
 const testing = std.testing;

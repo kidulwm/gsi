@@ -1,6 +1,6 @@
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Io = std.Io;
 const Environ = std.process.Environ;
 const assert = std.debug.assert;

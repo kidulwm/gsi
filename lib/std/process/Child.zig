@@ -3,7 +3,7 @@ const Child = @This();
 const builtin = @import("builtin");
 const native_os = builtin.os.tag;
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const process = std.process;
 const File = std.Io.File;

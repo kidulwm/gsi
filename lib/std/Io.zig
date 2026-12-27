@@ -16,7 +16,7 @@ const Io = @This();
 
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const math = std.math;
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;

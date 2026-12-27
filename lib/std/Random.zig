@@ -3,7 +3,7 @@
 //! be faster and use substantially less stack space.
 const Random = @This();
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const math = std.math;
 const mem = std.mem;
 const assert = std.debug.assert;

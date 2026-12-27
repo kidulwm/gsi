@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const sort = std.sort;
 const mem = std.mem;
 const math = std.math;

@@ -5,7 +5,7 @@ const native_arch = builtin.cpu.arch;
 const native_os = builtin.os.tag;
 const is_wasm = native_arch.isWasm();
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const assert = std.debug.assert;
 const uefi = std.os.uefi;
 const elf = std.elf;

@@ -1,6 +1,6 @@
 //! Cryptography.
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 
 pub const timing_safe = @import("crypto/timing_safe.zig");
 

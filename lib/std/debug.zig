@@ -1,4 +1,4 @@
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Io = std.Io;
 const Writer = std.Io.Writer;
 const math = std.math;

@@ -1,4 +1,4 @@
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const windows = std.os.windows;
 
 const ACCESS_MASK = windows.ACCESS_MASK;

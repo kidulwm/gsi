@@ -1,7 +1,7 @@
 //! The more reusable pieces of the build system's pkg-config integration logic.
 const PkgConfig = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const mem = std.mem;
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;

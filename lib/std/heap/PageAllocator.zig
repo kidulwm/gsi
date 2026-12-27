@@ -1,7 +1,7 @@
 const builtin = @import("builtin");
 const native_os = builtin.os.tag;
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 const mem = std.mem;

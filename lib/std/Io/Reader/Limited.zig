@@ -1,6 +1,6 @@
 const Limited = @This();
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Reader = std.Io.Reader;
 const Writer = std.Io.Writer;
 const Limit = std.Io.Limit;

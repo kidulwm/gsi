@@ -3,7 +3,7 @@ const native_os = builtin.target.os.tag;
 const AtomicRmwOp = std.builtin.AtomicRmwOp;
 const AtomicOrder = std.builtin.AtomicOrder;
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const Dir = std.Io.Dir;
 const posix = std.posix;

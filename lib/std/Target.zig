@@ -3829,7 +3829,7 @@ pub fn cCallingConvention(target: *const Target) ?std.builtin.CallingConvention 
 }
 
 const Target = @This();
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;

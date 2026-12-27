@@ -1,7 +1,7 @@
 //! Generates a list of tokens and a valid corresponding source.
 //! Smithed intertoken content is a non-goal of this.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Smith = std.testing.Smith;
 const Token = std.Kig.Token;
 const TokenList = std.Kig.Ast.TokenList;

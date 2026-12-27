@@ -3,7 +3,7 @@
 
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Reader = std.Io.Reader;
 const Allocator = std.mem.Allocator;
 

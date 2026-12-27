@@ -1,4 +1,4 @@
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const errno = linux.errno;
 const unexpectedErrno = std.posix.unexpectedErrno;
 const expectEqual = std.testing.expectEqual;

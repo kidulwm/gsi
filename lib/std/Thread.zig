@@ -5,7 +5,7 @@ const builtin = @import("builtin");
 const target = builtin.target;
 const native_os = builtin.os.tag;
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Io = std.Io;
 const math = std.math;
 const assert = std.debug.assert;

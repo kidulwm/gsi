@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const Random = std.Random;
 const DefaultPrng = Random.DefaultPrng;

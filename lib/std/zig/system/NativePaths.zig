@@ -1,7 +1,7 @@
 const NativePaths = @This();
 const builtin = @import("builtin");
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const process = std.process;

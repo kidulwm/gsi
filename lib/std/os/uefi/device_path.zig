@@ -1,4 +1,4 @@
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const assert = std.debug.assert;
 const uefi = std.os.uefi;
 const Guid = uefi.Guid;

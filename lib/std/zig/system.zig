@@ -1,7 +1,7 @@
 const builtin = @import("builtin");
 const native_endian = builtin.cpu.arch.endian();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const mem = std.mem;
 const elf = std.elf;
 const fs = std.fs;

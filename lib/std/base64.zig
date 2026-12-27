@@ -1,7 +1,7 @@
 //! Base64 encoding/decoding as specified by
 //! [RFC 4648](https://datatracker.ietf.org/doc/html/rfc4648).
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const assert = std.debug.assert;
 const builtin = @import("builtin");
 const testing = std.testing;

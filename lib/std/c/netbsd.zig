@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const clock_t = std.c.clock_t;
 const clockid_t = std.c.clockid_t;
 const pid_t = std.c.pid_t;

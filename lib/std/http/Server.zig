@@ -1,6 +1,6 @@
 //! Handles a single connection lifecycle.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const http = std.http;
 const mem = std.mem;
 const Uri = std.Uri;

@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 
 /// When compressing and decompressing, the provided buffer is used as the
 /// history window, so it must be at least this size.

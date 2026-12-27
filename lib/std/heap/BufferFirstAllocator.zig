@@ -1,7 +1,7 @@
 //! An allocator that attempts to allocate from the given buffer, falling back to
 //! `fallback_allocator` if this fails.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const heap = std.heap;
 const testing = std.testing;
 

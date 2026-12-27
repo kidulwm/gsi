@@ -1,6 +1,6 @@
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const AtomicOrder = std.builtin.AtomicOrder;
 const testing = std.testing;
 const assert = std.debug.assert;

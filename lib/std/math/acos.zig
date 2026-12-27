@@ -11,7 +11,7 @@
 // https://github.com/ARM-software/optimized-routines/blob/master/math/aarch64/advsimd/acosf.c
 // https://github.com/ARM-software/optimized-routines/blob/master/math/aarch64/advsimd/acos.c
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const testing = std.testing;
 const builtin = @import("builtin");

@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const crypto = std.crypto;
 const debug = std.debug;
 const mem = std.mem;

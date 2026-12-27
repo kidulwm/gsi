@@ -1,6 +1,6 @@
 const BitcodeReader = @This();
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const assert = std.debug.assert;
 
 allocator: std.mem.Allocator,

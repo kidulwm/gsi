@@ -3,7 +3,7 @@ const IoUring = @This();
 const builtin = @import("builtin");
 const is_linux = builtin.os.tag == .linux;
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
