@@ -1,0 +1,392 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! CHAMFER WITNESS — k.raster's chamfer shapes against the vendored cairo oracle.
+//!
+//! Cases (420x320 ARGB32, dark plate, pale ink):
+//!   A  chamfer fill, all four corners cut 45deg (24): the same polygon both sides
+//!      -> scanner parity, pinned at the aa-rule flat bound (<=7/255)
+//!   B  mixed corners (cut, round, angled cut 32x12, scallop 26): cairo draws the
+//!      TRUE arcs, k.raster its flattened polygon -> curve bound (<=12/255)
+//!   C  ring stroke (strokeChamfer, weight 2, cut 24) vs cairo even-odd fill of the
+//!      outer + inner polygon -> the ring parity
+//!   D  the JOINT PROOF: the ring drawn on a transparent surface with alpha 0x60;
+//!      the max alpha anywhere on the ring must be <= 0x60 — a pixel painted twice
+//!      (the old stroke overlap) would read ~0xbf
+//!   E  fault control: shift the shape 0.5 px, the A diff must move
+//!
+//! A breach prints FAIL and exits non-zero.
+
+const std = @import("std");
+const c = @import("c");
+const r = std.k.raster;
+
+const W: usize = 420;
+const H: usize = 320;
+
+const Inks = struct { r: u8, g: u8, b: u8, a: u8 };
+const INK = Inks{ .r = 196, .g = 210, .b = 190, .a = 255 };
+const VEIL = Inks{ .r = 196, .g = 210, .b = 190, .a = 0x60 };
+
+const Img = struct {
+    surf: *c.cairo_surface_t,
+    data: [*]u8,
+    stride: usize,
+
+    fn new() Img {
+        const s = c.cairo_image_surface_create(c.FORMAT_ARGB32, @intCast(W), @intCast(H)).?;
+        return .{ .surf = s, .data = c.cairo_image_surface_get_data(s), .stride = @intCast(c.cairo_image_surface_get_stride(s)) };
+    }
+
+    fn clearPlate(self: *Img) void {
+        const cr = c.cairo_create(self.surf).?;
+        defer c.cairo_destroy(cr);
+        c.cairo_set_source_rgba(cr, 24.0 / 255.0, 26.0 / 255.0, 28.0 / 255.0, 1.0);
+        c.cairo_paint(cr);
+        c.cairo_surface_flush(self.surf);
+    }
+
+    fn clearTo(self: *Img, b: Inks) void {
+        const rgba = [4]u8{ b.r, b.g, b.b, b.a };
+        r.paint(rasterSurface(self), rgba);
+        c.cairo_surface_mark_dirty(self.surf);
+    }
+
+    fn at(self: *const Img, x: usize, y: usize) usize {
+        return y * self.stride + x * 4;
+    }
+};
+
+fn rasterSurface(img: *Img) r.Surface {
+    return .{ .data = img.data, .stride = img.stride, .width = @intCast(W), .height = @intCast(H) };
+}
+
+const Delta = struct {
+    max: u32 = 0,
+    over2: usize = 0,
+    over0: usize = 0,
+    px: usize = 0,
+};
+
+fn diff(a: *const Img, b: *const Img) Delta {
+    var d = Delta{};
+    var y: usize = 0;
+    while (y < H) : (y += 1) {
+        var x: usize = 0;
+        while (x < W) : (x += 1) {
+            const pa = a.at(x, y);
+            const pb = b.at(x, y);
+            var worst: u32 = 0;
+            var ch: usize = 0;
+            while (ch < 4) : (ch += 1) {
+                const va: i32 = a.data[pa + ch];
+                const vb: i32 = b.data[pb + ch];
+                const dv: u32 = @intCast(if (va > vb) va - vb else vb - va);
+                if (dv > worst) worst = dv;
+            }
+            if (worst > d.max) d.max = worst;
+            if (worst > 2) d.over2 += 1;
+            if (worst > 0) d.over0 += 1;
+            d.px += 1;
+        }
+    }
+    return d;
+}
+
+fn cutOf(k: r.Cut, inset: f64, w: f64, h: f64) r.Cut {
+    if (k.dx <= 0.0 or k.dy <= 0.0) return .{ .dx = 0.0, .dy = 0.0 };
+    var dx = k.dx;
+    var dy = k.dy;
+    if (inset > 0.0) {
+        const l = @sqrt(dx * dx + dy * dy);
+        dx = dx + inset * ((l - dx) / dy - 1.0);
+        dy = dy + inset * ((l - dy) / dx - 1.0);
+    }
+    dx = @min(@max(dx, 0.0), w * 0.5);
+    dy = @min(@max(dy, 0.0), h * 0.5);
+    return .{ .dx = dx, .dy = dy };
+}
+
+// ── the cairo path for a chamfered rect, TRUE arcs (same geometry as chamferPoly) ──
+fn cairoChamferPath(cr: *c.cairo_t, x: f64, y: f64, w: f64, h: f64, corners: r.Corners) void {
+    const x0 = x;
+    const y0 = y;
+    const x1 = x + w;
+    const y1 = y + h;
+    const pi = std.math.pi;
+    c.cairo_new_path(cr);
+
+    // TL
+    switch (corners.tl) {
+        .square => c.cairo_move_to(cr, x0, y0),
+        .cut => |k| {
+            const e = cutOf(k, 0.0, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                c.cairo_move_to(cr, x0, y0);
+            } else {
+                c.cairo_move_to(cr, x0, y0 + e.dy);
+                c.cairo_line_to(cr, x0 + e.dx, y0);
+            }
+        },
+        .round => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_move_to(cr, x0, y0);
+            } else {
+                c.cairo_arc(cr, x0 + rad, y0 + rad, rad, pi, 1.5 * pi);
+            }
+        },
+        .scallop => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_move_to(cr, x0, y0);
+            } else {
+                c.cairo_arc_negative(cr, x0, y0, rad, 0.5 * pi, 0.0);
+            }
+        },
+    }
+    // TR
+    switch (corners.tr) {
+        .square => c.cairo_line_to(cr, x1, y0),
+        .cut => |k| {
+            const e = cutOf(k, 0.0, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                c.cairo_line_to(cr, x1, y0);
+            } else {
+                c.cairo_line_to(cr, x1 - e.dx, y0);
+                c.cairo_line_to(cr, x1, y0 + e.dy);
+            }
+        },
+        .round => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_line_to(cr, x1, y0);
+            } else {
+                c.cairo_arc(cr, x1 - rad, y0 + rad, rad, 1.5 * pi, 2.0 * pi);
+            }
+        },
+        .scallop => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_line_to(cr, x1, y0);
+            } else {
+                c.cairo_arc_negative(cr, x1, y0, rad, pi, 0.5 * pi);
+            }
+        },
+    }
+    // BR
+    switch (corners.br) {
+        .square => c.cairo_line_to(cr, x1, y1),
+        .cut => |k| {
+            const e = cutOf(k, 0.0, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                c.cairo_line_to(cr, x1, y1);
+            } else {
+                c.cairo_line_to(cr, x1, y1 - e.dy);
+                c.cairo_line_to(cr, x1 - e.dx, y1);
+            }
+        },
+        .round => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_line_to(cr, x1, y1);
+            } else {
+                c.cairo_arc(cr, x1 - rad, y1 - rad, rad, 0.0, 0.5 * pi);
+            }
+        },
+        .scallop => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_line_to(cr, x1, y1);
+            } else {
+                c.cairo_arc_negative(cr, x1, y1, rad, 1.5 * pi, pi);
+            }
+        },
+    }
+    // BL
+    switch (corners.bl) {
+        .square => c.cairo_line_to(cr, x0, y1),
+        .cut => |k| {
+            const e = cutOf(k, 0.0, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                c.cairo_line_to(cr, x0, y1);
+            } else {
+                c.cairo_line_to(cr, x0 + e.dx, y1);
+                c.cairo_line_to(cr, x0, y1 - e.dy);
+            }
+        },
+        .round => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_line_to(cr, x0, y1);
+            } else {
+                c.cairo_arc(cr, x0 + rad, y1 - rad, rad, 0.5 * pi, pi);
+            }
+        },
+        .scallop => |rad| {
+            if (rad <= 0.0) {
+                c.cairo_line_to(cr, x0, y1);
+            } else {
+                c.cairo_arc_negative(cr, x0, y1, rad, 0.0, -0.5 * pi);
+            }
+        },
+    }
+    c.cairo_close_path(cr);
+}
+
+fn cairoChamferFill(img: *Img, x: f64, y: f64, w: f64, h: f64, corners: r.Corners, col: Inks) void {
+    const cr = c.cairo_create(img.surf).?;
+    defer c.cairo_destroy(cr);
+    c.cairo_set_source_rgba(cr, @as(f64, @floatFromInt(col.r)) / 255.0, @as(f64, @floatFromInt(col.g)) / 255.0, @as(f64, @floatFromInt(col.b)) / 255.0, @as(f64, @floatFromInt(col.a)) / 255.0);
+    cairoChamferPath(cr, x, y, w, h, corners);
+    c.cairo_fill(cr);
+    c.cairo_surface_flush(img.surf);
+}
+
+fn cairoPolyPath(cr: *c.cairo_t, poly: *const r.Poly) void {
+    var i: usize = 0;
+    while (i < poly.n) : (i += 1) {
+        const p = poly.p[i];
+        if (i == 0) c.cairo_move_to(cr, p.x, p.y) else c.cairo_line_to(cr, p.x, p.y);
+    }
+    c.cairo_close_path(cr);
+}
+
+// cairo ring over the SAME polygons k.raster builds (scanner parity)
+fn cairoRingPoly(img: *Img, x: f64, y: f64, w: f64, h: f64, corners: r.Corners, weight: f64, col: Inks) void {
+    const cr = c.cairo_create(img.surf).?;
+    defer c.cairo_destroy(cr);
+    c.cairo_set_source_rgba(cr, @as(f64, @floatFromInt(col.r)) / 255.0, @as(f64, @floatFromInt(col.g)) / 255.0, @as(f64, @floatFromInt(col.b)) / 255.0, @as(f64, @floatFromInt(col.a)) / 255.0);
+    c.cairo_set_fill_rule(cr, c.FILL_RULE_EVEN_ODD);
+    c.cairo_new_path(cr);
+    var outer: r.Poly = .{};
+    r.chamferPoly(x, y, w, h, corners, 0.0, &outer);
+    var inner: r.Poly = .{};
+    r.chamferPoly(x + weight, y + weight, w - 2.0 * weight, h - 2.0 * weight, corners, weight, &inner);
+    cairoPolyPath(cr, &outer);
+    cairoPolyPath(cr, &inner);
+    c.cairo_fill(cr);
+    c.cairo_surface_flush(img.surf);
+}
+
+fn maxAlpha(img: *const Img) u32 {
+    var m: u32 = 0;
+    var y: usize = 0;
+    while (y < H) : (y += 1) {
+        var x: usize = 0;
+        while (x < W) : (x += 1) {
+            const p = img.at(x, y);
+            const a: u32 = img.data[p + 3];
+            if (a > m) m = a;
+        }
+    }
+    return m;
+}
+
+const MAX_CHAMFER: u32 = 7;
+const MAX_CURVE: u32 = 12;
+
+pub fn main() u8 {
+    var fails: u32 = 0;
+
+    const X: f64 = 60.0;
+    const Y: f64 = 50.0;
+    const RW: f64 = 260.0;
+    const RH: f64 = 190.0;
+
+    const cut24 = r.Corners{
+        .tl = .{ .cut = .{ .dx = 24.0, .dy = 24.0 } },
+        .tr = .{ .cut = .{ .dx = 24.0, .dy = 24.0 } },
+        .br = .{ .cut = .{ .dx = 24.0, .dy = 24.0 } },
+        .bl = .{ .cut = .{ .dx = 24.0, .dy = 24.0 } },
+    };
+
+    // ── A: chamfer fill, all corners cut 45deg 24 — same geometry, scanner parity
+    {
+        var a = Img.new();
+        defer c.cairo_surface_destroy(a.surf);
+        a.clearPlate();
+        r.fillChamfer(rasterSurface(&a), X, Y, RW, RH, cut24, [4]u8{ INK.r, INK.g, INK.b, INK.a }, null);
+        c.cairo_surface_mark_dirty(a.surf);
+
+        var b = Img.new();
+        defer c.cairo_surface_destroy(b.surf);
+        b.clearPlate();
+        cairoChamferFill(&b, X, Y, RW, RH, cut24, INK);
+
+        const d = diff(&a, &b);
+        const ok = d.max <= MAX_CHAMFER;
+        if (!ok) fails += 1;
+        std.debug.print("CHAMFER A  flat cut 24   max {d}/255  over2 {d} px of {d}  {s}\n", .{ d.max, d.over2, d.px, if (ok) "PASS" else "FAIL" });
+
+        var f = Img.new();
+        defer c.cairo_surface_destroy(f.surf);
+        f.clearPlate();
+        r.fillChamfer(rasterSurface(&f), X + 0.5, Y, RW, RH, cut24, [4]u8{ INK.r, INK.g, INK.b, INK.a }, null);
+        c.cairo_surface_mark_dirty(f.surf);
+        const df = diff(&f, &b);
+        const moved = df.over2 > d.over2 or df.max > d.max;
+        if (!moved) fails += 1;
+        std.debug.print("CHAMFER E  fault control max {d}/255 over2 {d}  (clean {d}/{d})  {s}\n", .{ df.max, df.over2, d.max, d.over2, if (moved) "PASS" else "FAIL" });
+    }
+
+    // ── B: curves + angled cuts (cairo TRUE arcs, k.raster flattened polygon)
+    {
+        const cases = [_]struct { name: []const u8, c: r.Corners }{
+            .{ .name = "round 18", .c = .{ .tl = .{ .round = 18.0 }, .tr = .{ .round = 18.0 }, .br = .{ .round = 18.0 }, .bl = .{ .round = 18.0 } } },
+            .{ .name = "cut 32x12", .c = .{ .tl = .{ .cut = .{ .dx = 32.0, .dy = 12.0 } }, .tr = .{ .cut = .{ .dx = 32.0, .dy = 12.0 } }, .br = .{ .cut = .{ .dx = 32.0, .dy = 12.0 } }, .bl = .{ .cut = .{ .dx = 32.0, .dy = 12.0 } } } },
+            .{ .name = "cut 32 (45deg)", .c = .{ .tl = .{ .cut = .{ .dx = 32.0, .dy = 32.0 } }, .tr = .{ .cut = .{ .dx = 32.0, .dy = 32.0 } }, .br = .{ .cut = .{ .dx = 32.0, .dy = 32.0 } }, .bl = .{ .cut = .{ .dx = 32.0, .dy = 32.0 } } } },
+            .{ .name = "scallop 26", .c = .{ .tl = .{ .scallop = 26.0 }, .tr = .{ .scallop = 26.0 }, .br = .{ .scallop = 26.0 }, .bl = .{ .scallop = 26.0 } } },
+            .{ .name = "scallop TL", .c = .{ .tl = .{ .scallop = 26.0 } } },
+            .{ .name = "scallop TR", .c = .{ .tr = .{ .scallop = 26.0 } } },
+            .{ .name = "scallop BR", .c = .{ .br = .{ .scallop = 26.0 } } },
+            .{ .name = "scallop BL", .c = .{ .bl = .{ .scallop = 26.0 } } },
+            .{ .name = "mixed", .c = .{ .tl = .{ .cut = .{ .dx = 24.0, .dy = 24.0 } }, .tr = .{ .round = 18.0 }, .br = .{ .cut = .{ .dx = 32.0, .dy = 12.0 } }, .bl = .{ .scallop = 26.0 } } },
+        };
+        for (cases) |cs| {
+            var a = Img.new();
+            defer c.cairo_surface_destroy(a.surf);
+            a.clearPlate();
+            r.fillChamfer(rasterSurface(&a), X, Y, RW, RH, cs.c, [4]u8{ INK.r, INK.g, INK.b, INK.a }, null);
+            c.cairo_surface_mark_dirty(a.surf);
+
+            var b = Img.new();
+            defer c.cairo_surface_destroy(b.surf);
+            b.clearPlate();
+            cairoChamferFill(&b, X, Y, RW, RH, cs.c, INK);
+
+            const d = diff(&a, &b);
+            const ok = d.max <= MAX_CURVE;
+            if (!ok) fails += 1;
+            std.debug.print("CHAMFER B  [{s}] max {d}/255  over2 {d} px of {d}  {s}\n", .{ cs.name, d.max, d.over2, d.px, if (ok) "PASS" else "FAIL" });
+        }
+    }
+
+    // ── C: ring stroke vs cairo even-odd over the same polygons
+    {
+        var a = Img.new();
+        defer c.cairo_surface_destroy(a.surf);
+        a.clearPlate();
+        r.strokeChamfer(rasterSurface(&a), X, Y, RW, RH, cut24, 2.0, [4]u8{ INK.r, INK.g, INK.b, INK.a }, null);
+        c.cairo_surface_mark_dirty(a.surf);
+
+        var b = Img.new();
+        defer c.cairo_surface_destroy(b.surf);
+        b.clearPlate();
+        cairoRingPoly(&b, X, Y, RW, RH, cut24, 2.0, INK);
+
+        const d = diff(&a, &b);
+        const ok = d.max <= MAX_CHAMFER;
+        if (!ok) fails += 1;
+        std.debug.print("CHAMFER C  ring w=2      max {d}/255  over2 {d} px of {d}  {s}\n", .{ d.max, d.over2, d.px, if (ok) "PASS" else "FAIL" });
+
+        // ── D: the JOINT PROOF — ring on a transparent surface, alpha 0x60; no pixel may
+        // be painted twice (max alpha <= 0x60), and the ring must have ink (> 0).
+        var t = Img.new();
+        defer c.cairo_surface_destroy(t.surf);
+        t.clearTo(.{ .r = 0, .g = 0, .b = 0, .a = 0 });
+        r.strokeChamfer(rasterSurface(&t), X, Y, RW, RH, cut24, 2.0, [4]u8{ VEIL.r, VEIL.g, VEIL.b, VEIL.a }, null);
+        const ma = maxAlpha(&t);
+        const okd = ma <= VEIL.a and ma > 0;
+        if (!okd) fails += 1;
+        std.debug.print("CHAMFER D  joint single-coverage  max alpha {x} (veil {x})  {s}\n", .{ ma, VEIL.a, if (okd) "PASS" else "FAIL" });
+    }
+
+    if (fails == 0) {
+        std.debug.print("CHAMFER WITNESS PASS\n", .{});
+        return 0;
+    }
+    std.debug.print("CHAMFER WITNESS FAIL ({d} breaches)\n", .{fails});
+    return 1;
+}
