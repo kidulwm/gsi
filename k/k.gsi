@@ -3,3 +3,4 @@
 // Import: const k = @import("k");
 pub const fs = @import("fs.gsi");
 pub const img = @import("img.gsi");
+pub const raster = @import("raster.gsi");
