@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! k.raster — the house rasteriser's flat path, part of GSI (the Kig std `k` namespace).
 //!
-//! Solid axis-aligned fills and the full-surface clear, with no drawing library behind them.
+//! Solid axis-aligned fills (OVER), the full-surface clear and the clip-limited clear (SOURCE),
+//! with no drawing library behind them.
 //! The arithmetic is the incumbent's own, measured off libcairo/pixman rather than derived:
 //!
 //!   premultiply   n = c*a*257 ; s = (2n + 255) / 510 ; byte = s >> 8   (0 mismatch on 65536 pairs)
@@ -91,6 +92,56 @@ pub fn paint(surf: Surface, rgba: [4]u8) void {
         const row: [*]u8 = surf.data + @as(usize, y) * surf.stride;
         var x: u32 = 0;
         while (x < surf.width) : (x += 1) store(row + @as(usize, x) * 4, w);
+    }
+}
+
+/// SOURCE: one solid axis-aligned rect, antialiased edges — the clip-limited clear. A full
+/// coverage pixel is the premultiplied colour outright (alpha REPLACED); a partially covered
+/// edge pixel is cov*src + (1-cov)*dst, which is what cairo's SOURCE fill does under a clip.
+pub fn paintRect(surf: Surface, x: f64, y: f64, w: f64, h: f64, rgba: [4]u8) void {
+    const f0x = edge(x);
+    const f1x = edge(x + w);
+    const f0y = edge(y);
+    const f1y = edge(y + h);
+    if (f1x <= f0x or f1y <= f0y) return;
+
+    const wf: i64 = @intCast(surf.width);
+    const hf: i64 = @intCast(surf.height);
+    const px0: i64 = @max(0, @divFloor(f0x, 256));
+    const px1: i64 = @min(wf, @divFloor(f1x + 255, 256));
+    const py0: i64 = @max(0, @divFloor(f0y, 256));
+    const py1: i64 = @min(hf, @divFloor(f1y + 255, 256));
+
+    const pr: u32 = premul(rgba[0], rgba[3]);
+    const pg: u32 = premul(rgba[1], rgba[3]);
+    const pb: u32 = premul(rgba[2], rgba[3]);
+    const solid: u32 = word(@intCast(pr), @intCast(pg), @intCast(pb), rgba[3]);
+
+    var yy: i64 = py0;
+    while (yy < py1) : (yy += 1) {
+        const cy = axisCov(f0y, f1y, yy);
+        if (cy == 0) continue;
+        const row: [*]u8 = surf.data + @as(usize, @intCast(yy)) * surf.stride;
+        var xx: i64 = px0;
+        while (xx < px1) : (xx += 1) {
+            const cx = axisCov(f0x, f1x, xx);
+            if (cx == 0) continue;
+            var cov: u32 = (cx * cy) >> 8;
+            if (cov > 255) cov = 255;
+            if (cov == 0) continue;
+            const p: [*]u8 = row + @as(usize, @intCast(xx)) * 4;
+            if (cov == 255) {
+                store(p, solid);
+                continue;
+            }
+            const ic = 255 - cov;
+            const d = @as(u32, p[0]) | (@as(u32, p[1]) << 8) | (@as(u32, p[2]) << 16) | (@as(u32, p[3]) << 24);
+            const ob = mul8(pb, cov) + mul8(d & 0xff, ic);
+            const og = mul8(pg, cov) + mul8((d >> 8) & 0xff, ic);
+            const orr = mul8(pr, cov) + mul8((d >> 16) & 0xff, ic);
+            const oa = mul8(rgba[3], cov) + mul8((d >> 24) & 0xff, ic);
+            store(p, word(@intCast(@min(orr, 255)), @intCast(@min(og, 255)), @intCast(@min(ob, 255)), @intCast(@min(oa, 255))));
+        }
     }
 }
 
