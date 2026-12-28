@@ -19,13 +19,15 @@ const fmt = std.fmt;
 const log = std.log;
 const mem = std.mem;
 const process = std.process;
-const Color = std.Kig.Color;
-const Client = std.Kig.Client;
-const Server = std.Kig.Server;
-const EnvVar = std.Kig.EnvVar;
-const default_local_kig_cache_basename = std.Kig.default_local_kig_cache_basename;
-/// What every project written before the rename still has on disk.
-const legacy_zig_cache_basename = ".zig-cache";
+const Color = std.Gsi.Color;
+const Client = std.Gsi.Client;
+const Server = std.Gsi.Server;
+const EnvVar = std.Gsi.EnvVar;
+const default_local_gsi_cache_basename = std.Gsi.default_local_gsi_cache_basename;
+/// What every project written before the rename still has on disk: `.kig-cache` (the Kig cut)
+/// and `.zig-cache` (upstream). Either is renamed to `.gsi-cache` on first run.
+const legacy_kig_cache_basename = std.Gsi.legacy_local_kig_cache_basename;
+const legacy_zig_cache_basename = std.Gsi.legacy_local_zig_cache_basename;
 const stringToEnum = std.meta.stringToEnum;
 
 const Fuzz = @import("Maker/Fuzz.zig");
@@ -208,8 +210,8 @@ pub fn main(init: process.Init.Minimal) !void {
     const args = try init.args.toSlice(arena);
     var arg_i: usize = 1;
     const cmd_name = nextArgOrFatal(args, &arg_i);
-    const zig_lib_arg = prefixedArgOrFatal(args, &arg_i, "--zig-lib=");
-    const zig_exe_arg = prefixedArgOrFatal(args, &arg_i, "--zig=");
+    const zig_lib_arg = prefixedArgOrFatal(args, &arg_i, "--gsi-lib=");
+    const zig_exe_arg = prefixedArgOrFatal(args, &arg_i, "--gsi=");
     const global_cache_arg = prefixedArgOrFatal(args, &arg_i, "--global-cache=");
     const seed_arg = prefixedArgOrFatal(args, &arg_i, "--seed=");
 
@@ -256,7 +258,7 @@ pub fn main(init: process.Init.Minimal) !void {
     var override_lib_dir: ?[]const u8 = null;
     var override_bin_dir: ?[]const u8 = null;
     var override_include_dir: ?[]const u8 = null;
-    var override_local_cache_dir: ?[]const u8 = EnvVar.KIG_LOCAL_CACHE_DIR.get(&graph.environ_map) orelse EnvVar.ZIG_LOCAL_CACHE_DIR.get(&graph.environ_map);
+    var override_local_cache_dir: ?[]const u8 = EnvVar.GSI_LOCAL_CACHE_DIR.get(&graph.environ_map) orelse EnvVar.KIG_LOCAL_CACHE_DIR.get(&graph.environ_map) orelse EnvVar.ZIG_LOCAL_CACHE_DIR.get(&graph.environ_map);
     var override_pkg_dir: ?[]const u8 = EnvVar.ZIG_LOCAL_PKG_DIR.get(&graph.environ_map);
     var error_style: ErrorStyle = .verbose;
     var multiline_errors: MultilineErrors = .indent;
@@ -305,7 +307,7 @@ pub fn main(init: process.Init.Minimal) !void {
     try cached_passthru_configure.ensureUnusedCapacity(arena, 16);
 
     _ = configure_argv.addOneAssumeCapacity(); // configurer executable
-    configure_argv.addManyAsArrayAssumeCapacity(2).* = .{ "--zig", graph.zig_exe };
+    configure_argv.addManyAsArrayAssumeCapacity(2).* = .{ "--gsi", graph.zig_exe };
     configure_argv.addManyAsArrayAssumeCapacity(2).* = .{ "--build-root", undefined };
     const conf_argv_index_build_root = configure_argv.items.len - 1;
 
@@ -373,8 +375,8 @@ pub fn main(init: process.Init.Minimal) !void {
                 try forks.append(arena, .init(rest));
             } else if (mem.eql(u8, arg, "--fork")) {
                 try forks.append(arena, .init(nextArgOrFatal(args, &arg_i)));
-            } else if (mem.startsWith(u8, arg, "--zig-lib=")) {
-                fatal("--zig-lib= argument is special and must be first", .{});
+            } else if (mem.startsWith(u8, arg, "--gsi-lib=")) {
+                fatal("--gsi-lib= argument is special and must be first", .{});
             } else if (mem.eql(u8, arg, "-h") or mem.eql(u8, arg, "--help")) {
                 help_menu = true;
             } else if (mem.eql(u8, arg, "-l") or mem.eql(u8, arg, "--list-steps")) {
@@ -449,7 +451,7 @@ pub fn main(init: process.Init.Minimal) !void {
             } else if (mem.eql(u8, arg, "--build-id")) {
                 graph.build_id = .fast;
             } else if (mem.cutPrefix(u8, arg, "--build-id=")) |style| {
-                graph.build_id = std.Kig.BuildId.parse(style) catch |err|
+                graph.build_id = std.Gsi.BuildId.parse(style) catch |err|
                     fatal("unable to parse --build-id style {q}: {t}", .{ style, err });
             } else if (mem.eql(u8, arg, "--debounce")) {
                 const next_arg = nextArg(args, &arg_i) orelse
@@ -600,7 +602,7 @@ pub fn main(init: process.Init.Minimal) !void {
 
     process.raiseFileDescriptorLimit();
 
-    const cwd_path = std.Kig.getResolvedCwd(io, arena) catch |err|
+    const cwd_path = std.Gsi.getResolvedCwd(io, arena) catch |err|
         fatal("resolving current directory path failed: {t}", .{err});
 
     var build_root = try findBuildRoot(arena, io, .{
@@ -610,23 +612,27 @@ pub fn main(init: process.Init.Minimal) !void {
     defer build_root.deinit(io);
 
     graph.build_root_directory = build_root.directory;
-    graph.local_cache_root = if (override_local_cache_dir) |unresolved_path| std.Kig.Directories.openUnresolved(
+    graph.local_cache_root = if (override_local_cache_dir) |unresolved_path| std.Gsi.Directories.openUnresolved(
         arena,
         io,
         cwd_path,
         unresolved_path,
         .@"local cache",
     ) else blk: {
-        // A project that predates the rename keeps its warm cache: move .zig-cache aside to
-        // .kig-cache instead of starting from nothing. A rename must never read as a slowdown.
-        if (build_root.directory.handle.access(io, default_local_kig_cache_basename, .{})) |_| {} else |_| {
-            if (build_root.directory.handle.access(io, legacy_zig_cache_basename, .{})) |_| {
-                build_root.directory.handle.rename(legacy_zig_cache_basename, build_root.directory.handle, default_local_kig_cache_basename, io) catch {};
-            } else |_| {}
+        // A project that predates the rename keeps its warm cache: move `.kig-cache` (Kig cut)
+        // or `.zig-cache` (upstream) aside to `.gsi-cache` instead of starting from nothing.
+        // A rename must never read as a slowdown.
+        if (build_root.directory.handle.access(io, default_local_gsi_cache_basename, .{})) |_| {} else |_| {
+            for ([_][]const u8{ legacy_kig_cache_basename, legacy_zig_cache_basename }) |legacy| {
+                if (build_root.directory.handle.access(io, legacy, .{})) |_| {
+                    build_root.directory.handle.rename(legacy, build_root.directory.handle, default_local_gsi_cache_basename, io) catch {};
+                    break;
+                } else |_| {}
+            }
         }
         break :blk .{
-            .path = try build_root.directory.join(arena, &.{default_local_kig_cache_basename}),
-            .handle = try build_root.directory.handle.createDirPathOpen(io, default_local_kig_cache_basename, .{}),
+            .path = try build_root.directory.join(arena, &.{default_local_gsi_cache_basename}),
+            .handle = try build_root.directory.handle.createDirPathOpen(io, default_local_gsi_cache_basename, .{}),
         };
     };
     graph.cache = .{
@@ -641,12 +647,12 @@ pub fn main(init: process.Init.Minimal) !void {
     graph.cache.addPrefix(graph.local_cache_root);
     graph.cache.addPrefix(global_cache_directory);
     graph.cache.addPrefix(graph.build_root_directory);
-    comptime assert(0 == @backingInt(std.Kig.Server.Message.PathPrefix.cwd));
-    comptime assert(1 == @backingInt(std.Kig.Server.Message.PathPrefix.zig_lib));
-    comptime assert(2 == @backingInt(std.Kig.Server.Message.PathPrefix.local_cache));
-    comptime assert(3 == @backingInt(std.Kig.Server.Message.PathPrefix.global_cache));
-    comptime assert(4 == @backingInt(std.Kig.Server.Message.PathPrefix.build_root));
-    comptime assert(@typeInfo(std.Kig.Server.Message.PathPrefix).@"enum".field_names.len == 5);
+    comptime assert(0 == @backingInt(std.Gsi.Server.Message.PathPrefix.cwd));
+    comptime assert(1 == @backingInt(std.Gsi.Server.Message.PathPrefix.zig_lib));
+    comptime assert(2 == @backingInt(std.Gsi.Server.Message.PathPrefix.local_cache));
+    comptime assert(3 == @backingInt(std.Gsi.Server.Message.PathPrefix.global_cache));
+    comptime assert(4 == @backingInt(std.Gsi.Server.Message.PathPrefix.build_root));
+    comptime assert(@typeInfo(std.Gsi.Server.Message.PathPrefix).@"enum".field_names.len == 5);
 
     graph.cache.hash.addBytes(builtin.zig_version_string);
 
@@ -682,7 +688,7 @@ pub fn main(init: process.Init.Minimal) !void {
         .sub_path = cwd_relative,
     } else .{
         .root_dir = graph.build_root_directory,
-        .sub_path = "kig-out", // Kig: the build installs to kig-out, not zig-out
+        .sub_path = "gsi-out", // GSI: the build installs to gsi-out, not zig-out
     };
 
     // These three overrides are meant to be relative to the install prefix,
@@ -751,7 +757,7 @@ pub fn main(init: process.Init.Minimal) !void {
         var configure_source_files: Cache.Manifest.SelfContainedFiles = .empty;
         defer configure_source_files.deinit(gpa);
 
-        var configure_error_bundle: std.Kig.ErrorBundle = .empty;
+        var configure_error_bundle: std.Gsi.ErrorBundle = .empty;
         defer configure_error_bundle.deinit(gpa);
 
         // If this fails, we can still start the server and wait for user
@@ -866,7 +872,7 @@ pub fn main(init: process.Init.Minimal) !void {
                 // File watching cannot be canceled without blocking
                 // https://codeberg.org/ziglang/zig/issues/31693
                 var is_fs_watching = false;
-                defer if (is_fs_watching) @panic("(kig build system) TODO file watching cannot be canceled without blocking");
+                defer if (is_fs_watching) @panic("(gsi build system) TODO file watching cannot be canceled without blocking");
 
                 try select.concurrent(.message, Server.receiveMessage, .{s});
 
@@ -881,7 +887,7 @@ pub fn main(init: process.Init.Minimal) !void {
                                 return cleanExit(io, &scanned_config);
                             },
                             .bsp_build_steps => {
-                                if (is_fs_watching) @panic("(kig build system) TODO file watching cannot be canceled without blocking");
+                                if (is_fs_watching) @panic("(gsi build system) TODO file watching cannot be canceled without blocking");
 
                                 // Cancel existing file watching
                                 select.cancelDiscard();
@@ -1067,9 +1073,9 @@ pub fn main(init: process.Init.Minimal) !void {
                 try s.serveErrorBundle(.bsp_configuration_failed, configure_error_bundle);
             }
             if (watch_flag and can_fs_watch) {
-                fatal("(kig build system) TODO set up fs watching even when build.zig compilation fails", .{});
+                fatal("(gsi build system) TODO set up fs watching even when build.gsi compilation fails", .{});
             } else {
-                fatal("(kig build system) TODO stay running and wait for user to request rebuild even when build.zig compilation fails", .{});
+                fatal("(gsi build system) TODO stay running and wait for user to request rebuild even when build.gsi compilation fails", .{});
             }
         }
     }
@@ -1102,7 +1108,7 @@ const ConfigureOptions = struct {
     print_configuration: PrintConfiguration,
     forks: []Fork,
     src_files: *Cache.Manifest.SelfContainedFiles,
-    error_bundle: ?*std.Kig.ErrorBundle = null,
+    error_bundle: ?*std.Gsi.ErrorBundle = null,
 };
 
 fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
@@ -1232,8 +1238,8 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
                 if (target_arch_os_abi) |triple|
                     config_man_allocation.hash.addBytes(triple);
 
-                // Prevents a `kig build` from getting a false positive cache hit following
-                // a `kig build --cache-poison=ignored`.
+                // Prevents a `gsi build` from getting a false positive cache hit following
+                // a `gsi build --cache-poison=ignored`.
                 config_man_allocation.hash.add(options.cache_poison == .ignored);
 
                 break :m &config_man_allocation;
@@ -1386,7 +1392,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
                 }
 
                 {
-                    // Add a CliModule for each package's build.zig.
+                    // Add a CliModule for each package's build.gsi.
                     const hashes = job_queue.table.keys();
                     const fetches = job_queue.table.values();
                     try deps_mod.deps.ensureUnusedCapacity(arena, @intCast(hashes.len));
@@ -1408,7 +1414,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
                         f.cli_module = m;
                     }
 
-                    // Each build.zig module needs access to each of its dependencies' build.zig modules by
+                    // Each build.gsi module needs access to each of its dependencies' build.gsi modules by
                     // name. Also, ensure the manifest files are added to the configuration cache manifest.
                     for (fetches) |f| {
                         if (!f.have_manifest) continue;
@@ -1454,7 +1460,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
                         }
                     }
                     build_configurer_argv.appendAssumeCapacity(try arena.print("-M{s}={s}/{s}", .{
-                        dep.name, dep.root_path, std.Kig.build_zig_basename,
+                        dep.name, dep.root_path, std.Gsi.build_zig_basename,
                     }));
                 }
                 try deps_mod.lower(arena, gpa, &build_configurer_argv);
@@ -1484,7 +1490,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
                 }
             }
             try graph.handleVerbose(null, null, build_configurer_argv.items);
-            const configure_exe_path: Path = if (std.Kig.buildExeSubprocess(gpa, io, .{
+            const configure_exe_path: Path = if (std.Gsi.buildExeSubprocess(gpa, io, .{
                 .argv = build_configurer_argv.items,
                 .cache_root = graph.local_cache_root,
                 .root_name = configurer_exe_name,
@@ -1501,7 +1507,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
         }
 
         if (!process.can_spawn) {
-            fatal("cannot spawn command on {t}: {f}", .{ native_os, @as(std.Kig.SubprocessCommand, .{
+            fatal("cannot spawn command on {t}: {f}", .{ native_os, @as(std.Gsi.SubprocessCommand, .{
                 .argv = configure_argv,
             }) });
         }
@@ -1531,7 +1537,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) !ScannedConfig {
         };
         if (!term.success()) {
             // Failure to produce the configuration file.
-            fatal("configure command {f}: {f}", .{ term, @as(std.Kig.SubprocessCommand, .{
+            fatal("configure command {f}: {f}", .{ term, @as(std.Gsi.SubprocessCommand, .{
                 .argv = configure_argv,
             }) });
         }
@@ -1680,7 +1686,7 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
 
     const color: Color = Color.settingFromEnvironment(environ_map);
     var opt_path_or_url: ?[]const u8 = null;
-    var override_local_cache_dir: ?[]const u8 = EnvVar.KIG_LOCAL_CACHE_DIR.get(environ_map) orelse EnvVar.ZIG_LOCAL_CACHE_DIR.get(environ_map);
+    var override_local_cache_dir: ?[]const u8 = EnvVar.GSI_LOCAL_CACHE_DIR.get(environ_map) orelse EnvVar.KIG_LOCAL_CACHE_DIR.get(environ_map) orelse EnvVar.ZIG_LOCAL_CACHE_DIR.get(environ_map);
     var override_pkg_dir: ?[]const u8 = EnvVar.ZIG_LOCAL_PKG_DIR.get(environ_map);
     var debug_hash: bool = false;
     var save: union(enum) {
@@ -1738,7 +1744,7 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
     var build_root_initialized = false;
     defer if (build_root_initialized) build_root.deinit(io);
 
-    const cwd_path = try std.Kig.getResolvedCwd(io, arena);
+    const cwd_path = try std.Gsi.getResolvedCwd(io, arena);
 
     const local_storage_ptr = switch (save) {
         .no => null,
@@ -1749,7 +1755,7 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
             local_storage = .{
                 .cache_root = if (override_local_cache_dir) |p| .initCwd(p) else .{
                     .root_dir = build_root.directory,
-                    .sub_path = default_local_kig_cache_basename,
+                    .sub_path = default_local_gsi_cache_basename,
                 },
                 .pkg_root = if (override_pkg_dir) |p| .initCwd(p) else .{
                     .root_dir = build_root.directory,
@@ -1851,7 +1857,7 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
         ast.deinit(gpa);
     }
 
-    var fixups: std.Kig.Ast.Render.Fixups = .{};
+    var fixups: std.Gsi.Ast.Render.Fixups = .{};
     defer fixups.deinit(gpa);
 
     var saved_path_or_url = path_or_url;
@@ -1892,12 +1898,12 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
         \\            .hash = "{f}",
         \\        }}
     , .{
-        std.Kig.fmtString(saved_path_or_url),
-        std.Kig.fmtString(package_hash_slice),
+        std.Gsi.fmtString(saved_path_or_url),
+        std.Gsi.fmtString(package_hash_slice),
     });
 
     const new_node_text = try arena.print(".{f} = {s},\n", .{
-        std.Kig.fmtIdPU(name), new_node_init,
+        std.Gsi.fmtIdPU(name), new_node_init,
     });
 
     const dependencies_init = try arena.print(".{{\n        {s}    }}", .{
@@ -2041,9 +2047,9 @@ fn cacheCatOne(input_hex_digest: []const u8, contents: []const u8, writer: *Io.W
 }
 
 const usage_cache_cat =
-    \\Usage: kig cache-cat <paths>
+    \\Usage: gsi cache-cat <paths>
     \\
-    \\   Prints .kig-cache/h/* manifest files in text form.
+    \\   Prints .gsi-cache/h/* manifest files in text form.
     \\
     \\Options:
     \\  -h, --help             Print this help and exit
@@ -2052,8 +2058,8 @@ const usage_cache_cat =
 ;
 
 const usage_fetch =
-    \\Usage: kig fetch [options] <url>
-    \\Usage: kig fetch [options] <path>
+    \\Usage: gsi fetch [options] <url>
+    \\Usage: gsi fetch [options] <path>
     \\
     \\    Copy a package into the global cache and print its hash.
     \\    <url> must point to one of the following:
@@ -2064,8 +2070,8 @@ const usage_fetch =
     \\
     \\Examples:
     \\
-    \\  kig fetch --save git+https://example.com/andrewrk/fun-example-tool.git
-    \\  kig fetch --save https://example.com/andrewrk/fun-example-tool/archive/refs/heads/master.tar.gz
+    \\  gsi fetch --save git+https://example.com/andrewrk/fun-example-tool.git
+    \\  gsi fetch --save https://example.com/andrewrk/fun-example-tool/archive/refs/heads/master.tar.gz
     \\
     \\Options:
     \\  -h, --help                    Print this help and exit
@@ -2081,9 +2087,9 @@ const usage_fetch =
 ;
 
 const usage_init =
-    \\Usage: kig init
+    \\Usage: gsi init
     \\
-    \\   Initializes a `kig build` project in the current working
+    \\   Initializes a `gsi build` project in the current working
     \\   directory.
     \\
     \\Options:
@@ -2094,14 +2100,14 @@ const usage_init =
 ;
 
 const usage_libc =
-    \\Usage: kig libc
+    \\Usage: gsi libc
     \\
     \\    Detect the native libc installation and print the resulting
     \\    paths to stdout. You can save this into a file and then edit
     \\    the paths to create a cross compilation libc kit. Then you
     \\    can pass `--libc [file]` for Zig to use it.
     \\
-    \\Usage: kig libc [paths_file]
+    \\Usage: gsi libc [paths_file]
     \\
     \\    Parse a libc installation text file and validate it.
     \\
@@ -2115,7 +2121,7 @@ const usage_libc =
 fn cmdInit(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
     const arena = graph.arena;
     const io = graph.io;
-    const default_build_kig_basename = std.Kig.build_kig_basename;
+    const default_build_kig_basename = std.Gsi.build_gsi_basename;
 
     var template: enum { example, minimal } = .example;
     {
@@ -2137,7 +2143,7 @@ fn cmdInit(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
         }
     }
 
-    const cwd_path = try std.Kig.getResolvedCwd(io, arena);
+    const cwd_path = try std.Gsi.getResolvedCwd(io, arena);
     const cwd_basename = Dir.path.basename(cwd_path);
     const sanitized_root_name = try sanitizeExampleName(arena, cwd_basename);
 
@@ -2153,8 +2159,8 @@ fn cmdInit(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
             const template_paths = [_][]const u8{
                 default_build_kig_basename,
                 Package.Manifest.basename,
-                "src" ++ s ++ "main.kig",
-                "src" ++ s ++ "root.kig",
+                "src" ++ s ++ "main.gsi",
+                "src" ++ s ++ "root.gsi",
             };
             var ok_count: usize = 0;
 
@@ -2171,7 +2177,7 @@ fn cmdInit(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
             }
 
             if (ok_count == template_paths.len) {
-                log.info("see `kig build --help` for a menu of options", .{});
+                log.info("see `gsi build --help` for a menu of options", .{});
             }
             return process.cleanExit(io);
         },
@@ -2202,8 +2208,8 @@ fn cmdInit(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
                 \\
             , .{}) catch |err| switch (err) {
                 else => fatal("failed to create {q}: {t}", .{ default_build_kig_basename, err }),
-                // `build.zig` already existing is okay: the user has just used `kig init` to set up
-                // their `build.zig.zon` *after* writing their `build.zig`. So this one isn't fatal.
+                // `build.gsi` already existing is okay: the user has just used `kig init` to set up
+                // their `build.zig.zon` *after* writing their `build.gsi`. So this one isn't fatal.
                 error.PathAlreadyExists => {
                     log.info("successfully populated {q}, preserving existing {q}", .{
                         Package.Manifest.basename, default_build_kig_basename,
@@ -2221,7 +2227,7 @@ fn cmdLibC(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
     const environ_map = &graph.environ_map;
     const io = graph.io;
     const arena = graph.arena;
-    const LibCInstallation = std.Kig.LibCInstallation;
+    const LibCInstallation = std.Gsi.LibCInstallation;
 
     var input_file: ?[]const u8 = null;
     var target_arch_os_abi: []const u8 = "native";
@@ -2253,10 +2259,10 @@ fn cmdLibC(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
         }
     }
 
-    const target_query = std.Kig.parseTargetQueryOrReportFatalError(gpa, .{
+    const target_query = std.Gsi.parseTargetQueryOrReportFatalError(gpa, .{
         .arch_os_abi = target_arch_os_abi,
     });
-    const target = std.Kig.resolveTargetQueryOrFatal(io, target_query);
+    const target = std.Gsi.resolveTargetQueryOrFatal(io, target_query);
 
     if (print_includes) {
         const libc_installation: ?*LibCInstallation = libc: {
@@ -2273,7 +2279,7 @@ fn cmdLibC(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
 
         const is_native_abi = target_query.isNativeAbi();
 
-        const libc_dirs = std.Kig.LibCDirs.detect(
+        const libc_dirs = std.Gsi.LibCDirs.detect(
             arena,
             io,
             .{ .root_dir = graph.zig_lib_directory },
@@ -2380,7 +2386,7 @@ fn resolveTopLevelSteps(maker: *Maker, step_names: []const []const u8) ![]const 
     for (0..step_names.len) |i| {
         const step_name = step_names[step_names.len - i - 1];
         const s = maker.scanned_config.top_level_steps.get(step_name) orelse {
-            log.info("to list available steps: kig build -l", .{});
+            log.info("to list available steps: gsi build -l", .{});
             fatal("no such step: {s}", .{step_name});
         };
         result.putAssumeCapacity(s, {});
@@ -3294,7 +3300,7 @@ pub fn invalidateResult(maker: *Maker, step: *Step) error{MustReconfigure}!bool 
 pub fn printErrorMessages(
     maker: *Maker,
     failing_step_index: Configuration.Step.Index,
-    options: std.Kig.ErrorBundle.RenderOptions,
+    options: std.Gsi.ErrorBundle.RenderOptions,
     stderr: Io.Terminal,
     error_style: ErrorStyle,
     multiline_errors: MultilineErrors,
@@ -3403,6 +3409,12 @@ fn nextArgOrFatal(args: []const []const u8, i: *usize) []const u8 {
 fn prefixedArgOrFatal(args: []const []const u8, i: *usize, prefix: []const u8) []const u8 {
     const arg = nextArgOrFatal(args, i);
     if (mem.cutPrefix(u8, arg, prefix)) |rest| return rest;
+    // Legacy spellings: the last pre-cut compiler binary still speaks --zig-* to its runner.
+    if (mem.eql(u8, prefix, "--gsi-lib=")) {
+        if (mem.cutPrefix(u8, arg, "--zig-lib=")) |rest| return rest;
+    } else if (mem.eql(u8, prefix, "--gsi=")) {
+        if (mem.cutPrefix(u8, arg, "--zig=")) |rest| return rest;
+    }
     fatal("expected {q} to instead begin with {q}", .{ arg, prefix });
 }
 
@@ -3412,7 +3424,7 @@ fn argsRest(args: []const []const u8, idx: usize) ?[]const []const u8 {
 }
 
 fn fatalWithHint(comptime f: []const u8, args: anytype) noreturn {
-    log.info("to access the help menu: kig build -h", .{});
+    log.info("to access the help menu: gsi build -h", .{});
     fatal(f, args);
 }
 
@@ -3433,7 +3445,7 @@ fn cleanTmpFiles(maker: *Maker, steps: []const Configuration.Step.Index) void {
     }
 }
 
-fn serveBspHandshake(s: *const std.Kig.Server) !void {
+fn serveBspHandshake(s: *const std.Gsi.Server) !void {
     const handshake_header: Server.Message.Handshake = .{
         .version = Server.build_system_version,
         .flags = .{
@@ -4058,7 +4070,7 @@ fn findBuildRoot(arena: Allocator, io: Io, options: FindBuildRootOptions) !Build
     const build_zig_basename = if (options.build_file) |bf|
         Dir.path.basename(bf)
     else
-        std.Kig.build_zig_basename;
+        std.Gsi.build_zig_basename;
 
     if (options.build_file) |bf| {
         if (Dir.path.dirname(bf)) |dirname| {
@@ -4080,11 +4092,11 @@ fn findBuildRoot(arena: Allocator, io: Io, options: FindBuildRootOptions) !Build
     }
     // Search up parent directories until we find a build script. THE GSI NAME COMES FIRST:
     // a directory holding build.gsi is a GSI project. build.kig and build.aig are still
-    // accepted so the fleet converts one tree at a time, and build.zig last, because the
+    // accepted so the fleet converts one tree at a time, and build.gsi last, because the
     // seed and upstream trees wear it.
     var dirname: ?[]const u8 = null;
     while (true) {
-        for (std.Kig.build_script_basenames) |cand| {
+        for (std.Gsi.build_script_basenames) |cand| {
             const joined_path = if (dirname) |d|
                 try Dir.path.join(arena, &.{ d, cand })
             else
@@ -4110,18 +4122,18 @@ fn findBuildRoot(arena: Allocator, io: Io, options: FindBuildRootOptions) !Build
             }
         }
         dirname = Dir.path.dirname(dirname orelse options.cwd_path) orelse {
-            log.info("write a build.gsi (or build.kig, or build.aig, or build.zig) with \"gsi init\"", .{});
+            log.info("write a build.gsi (or build.kig, or build.aig, or build.gsi) with \"gsi init\"", .{});
             log.info("see \"gsi --help\" for more options", .{});
-            fatal("no build.gsi, build.kig, build.aig or build.zig found, in the current directory or any parent directories", .{});
+            fatal("no build.gsi, build.kig, build.aig or build.gsi found, in the current directory or any parent directories", .{});
         };
     }
 }
 
 const Fork = struct {
     path: Path,
-    manifest_ast: std.Kig.Ast,
+    manifest_ast: std.Gsi.Ast,
     manifest: Package.Manifest,
-    error_bundle: std.Kig.ErrorBundle.Wip,
+    error_bundle: std.Gsi.ErrorBundle.Wip,
     failed: bool,
     arena_allocator: std.heap.ArenaAllocator,
 
@@ -4154,7 +4166,7 @@ const Fork = struct {
         fork.arena_allocator = .init(gpa);
         const arena = fork.arena_allocator.allocator();
 
-        var error_bundle: std.Kig.ErrorBundle.Wip = try .init(gpa);
+        var error_bundle: std.Gsi.ErrorBundle.Wip = try .init(gpa);
         defer error_bundle.deinit();
 
         // The manifest wears a zag; upstream packages still ship build.zig.zon,
@@ -4219,7 +4231,7 @@ fn loadManifest(
     arena: Allocator,
     io: Io,
     options: LoadManifestOptions,
-) !struct { Package.Manifest, std.Kig.Ast } {
+) !struct { Package.Manifest, std.Gsi.Ast } {
     const rng: std.Random.IoSource = .{ .io = io };
 
     const manifest_bytes = while (true) {
@@ -4253,11 +4265,11 @@ fn loadManifest(
             else => |e| fatal("unable to load {s}: {t}", .{ Package.Manifest.basename, e }),
         };
     };
-    var ast = try std.Kig.Ast.parse(gpa, manifest_bytes, .{ .mode = .zon });
+    var ast = try std.Gsi.Ast.parse(gpa, manifest_bytes, .{ .mode = .zon });
     errdefer ast.deinit(gpa);
 
     if (ast.errors.len > 0) {
-        try std.Kig.printAstErrorsToStderr(gpa, io, ast, Package.Manifest.basename, options.color);
+        try std.Gsi.printAstErrorsToStderr(gpa, io, ast, Package.Manifest.basename, options.color);
         process.exit(2);
     }
 
@@ -4265,7 +4277,7 @@ fn loadManifest(
     errdefer manifest.deinit(gpa);
 
     if (manifest.errors.len > 0) {
-        var wip_errors: std.Kig.ErrorBundle.Wip = try .init(gpa);
+        var wip_errors: std.Gsi.ErrorBundle.Wip = try .init(gpa);
         defer wip_errors.deinit();
 
         const src_path = try wip_errors.addString(Package.Manifest.basename);
@@ -4291,7 +4303,7 @@ fn sanitizeExampleName(arena: Allocator, bytes: []const u8) error{OutOfMemory}![
         '-', '.', ' ' => try result.append(arena, '_'),
         else => continue,
     };
-    if (!std.Kig.isValidId(result.items)) return "foo";
+    if (!std.Gsi.isValidId(result.items)) return "foo";
     if (result.items.len > Package.Manifest.max_name_len)
         result.shrinkRetainingCapacity(Package.Manifest.max_name_len);
 

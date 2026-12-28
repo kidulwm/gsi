@@ -9,9 +9,11 @@
 # Cheers!
 # -andrewrk
 
+.gsi-cache/
 .zig-cache/
 .kig-cache/
 zig-out/
+gsi-out/
 /release/
 /debug/
 /build/

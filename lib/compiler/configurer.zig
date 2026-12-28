@@ -2,7 +2,7 @@ const builtin = @import("builtin");
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const Color = std.Kig.Color;
+const Color = std.Gsi.Color;
 const Configuration = std.Build.Configuration;
 const Io = std.Io;
 const Step = std.Build.Step;
@@ -39,7 +39,7 @@ pub fn main(init: process.Init.Minimal) !void {
 
     var arg_i: usize = 1; // Skip own executable name.
 
-    const zig_exe = expectArgOrFatal(args, &arg_i, "--zig");
+    const zig_exe = expectArgOrFatal(args, &arg_i, "--gsi");
     const build_root_sub_path = expectArgOrFatal(args, &arg_i, "--build-root");
 
     var graph: std.Build.Graph = .{
@@ -49,7 +49,7 @@ pub fn main(init: process.Init.Minimal) !void {
         // TODO get this from parent process instead
         .host = .{
             .query = .{},
-            .result = try std.Kig.system.resolveTargetQuery(io, .{}),
+            .result = try std.Gsi.system.resolveTargetQuery(io, .{}),
         },
         .generated_files = .empty,
         .zig_exe = zig_exe,
@@ -126,8 +126,8 @@ pub fn main(init: process.Init.Minimal) !void {
         }
     }
 
-    const NO_COLOR = std.Kig.EnvVar.NO_COLOR.isSet(&graph.environ_map);
-    const CLICOLOR_FORCE = std.Kig.EnvVar.CLICOLOR_FORCE.isSet(&graph.environ_map);
+    const NO_COLOR = std.Gsi.EnvVar.NO_COLOR.isSet(&graph.environ_map);
+    const CLICOLOR_FORCE = std.Gsi.EnvVar.CLICOLOR_FORCE.isSet(&graph.environ_map);
 
     graph.stderr_mode = switch (color) {
         .auto => try .detect(io, .stderr(), NO_COLOR, CLICOLOR_FORCE),

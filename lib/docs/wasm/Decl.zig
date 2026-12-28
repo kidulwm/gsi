@@ -1,6 +1,6 @@
 const Decl = @This();
 const std = @import("std");
-const Ast = std.Kig.Ast;
+const Ast = std.Gsi.Ast;
 const Walk = @import("Walk.zig");
 const gpa = std.heap.wasm_allocator;
 const assert = std.debug.assert;

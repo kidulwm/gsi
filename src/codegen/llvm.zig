@@ -533,7 +533,7 @@ pub const Object = struct {
             }
 
             const bitcode = try o.builder.toBitcode(o.gpa, .{
-                .name = "zig",
+                .name = "gsi",
                 .version = build_options.semver,
             });
             defer o.gpa.free(bitcode);

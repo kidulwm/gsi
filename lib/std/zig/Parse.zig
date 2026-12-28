@@ -3406,13 +3406,13 @@ const Parse = @This();
 const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const Ast = std.Kig.Ast;
+const Ast = std.Gsi.Ast;
 const Node = Ast.Node;
 const AstError = Ast.Error;
 const TokenIndex = Ast.TokenIndex;
 const OptionalTokenIndex = Ast.OptionalTokenIndex;
 const ExtraIndex = Ast.ExtraIndex;
-const Token = std.Kig.Token;
+const Token = std.Gsi.Token;
 
 test {
     _ = @import("parser_test.zig");

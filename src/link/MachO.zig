@@ -547,7 +547,7 @@ fn dumpArgv(self: *MachO, comp: *Compilation) !void {
 
     var argv = std.array_list.Managed([]const u8).init(arena);
 
-    try argv.append("zig");
+    try argv.append("gsi");
 
     if (self.base.isStaticLib()) {
         try argv.append("ar");

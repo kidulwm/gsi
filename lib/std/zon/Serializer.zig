@@ -282,7 +282,7 @@ pub fn float(self: *Serializer, val: anytype) Error!void {
 ///
 /// Escapes the identifier if necessary.
 pub fn ident(self: *Serializer, name: []const u8) Error!void {
-    try self.writer.print(".{f}", .{std.Kig.fmtIdPU(name)});
+    try self.writer.print(".{f}", .{std.Gsi.fmtIdPU(name)});
 }
 
 pub const CodePointError = Error || error{InvalidCodepoint};
@@ -437,7 +437,7 @@ pub fn string(self: *Serializer, val: []const u8, options: StringOptions) Writer
             }
         }
 
-        try std.Kig.stringEscape(&.{byte}, self.writer);
+        try std.Gsi.stringEscape(&.{byte}, self.writer);
         i += 1;
     }
 

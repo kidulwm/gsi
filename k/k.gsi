@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// k namespace - Kidul stdlib extensions (Kig)
+// k namespace - Kidul stdlib extensions (GSI)
 // Import: const k = @import("k");
 pub const fs = @import("fs.gsi");
 pub const img = @import("img.gsi");

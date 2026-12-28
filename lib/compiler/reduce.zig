@@ -3,10 +3,10 @@ const Io = std.Io;
 const mem = std.mem;
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
-const Ast = std.Kig.Ast;
+const Ast = std.Gsi.Ast;
 const Walk = @import("reduce/Walk.zig");
-const AstGen = std.Kig.AstGen;
-const Zir = std.Kig.Zir;
+const AstGen = std.Gsi.AstGen;
+const Zir = std.Gsi.Zir;
 
 const usage =
     \\kig reduce [options] ./checker root_source_file.zig [-- [argv]]

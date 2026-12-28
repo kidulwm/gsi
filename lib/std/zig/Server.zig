@@ -4,8 +4,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
 const Cache = std.Build.Cache;
-const OutMessage = std.Kig.Server.Message;
-const InMessage = std.Kig.Client.Message;
+const OutMessage = std.Gsi.Server.Message;
+const InMessage = std.Gsi.Client.Message;
 const Reader = std.Io.Reader;
 const Writer = std.Io.Writer;
 const Configuration = std.Build.Configuration;
@@ -89,7 +89,7 @@ pub const Message = struct {
         /// Body is a cwd relative path to the configuration file.
         /// This message only applies to the build system protocol.
         bsp_configuration,
-        /// build.zig itself failed to build from source.
+        /// build.gsi itself failed to build from source.
         /// Body is an `ErrorBundle`
         /// This message only applies to the build system protocol.
         bsp_configuration_failed,
@@ -163,7 +163,7 @@ pub const Message = struct {
     /// Trailing:
     /// * extra: [extra_len]u32,
     /// * string_bytes: [string_bytes_len]u8,
-    /// See `std.Kig.ErrorBundle`.
+    /// See `std.Gsi.ErrorBundle`.
     pub const ErrorBundle = extern struct {
         extra_len: u32,
         string_bytes_len: u32,
@@ -340,7 +340,7 @@ pub fn serveTestResults(s: *Server, msg: OutMessage.TestResults) !void {
     try s.out.flush();
 }
 
-pub fn serveErrorBundle(s: *Server, tag: Message.Tag, error_bundle: std.Kig.ErrorBundle) !void {
+pub fn serveErrorBundle(s: *Server, tag: Message.Tag, error_bundle: std.Gsi.ErrorBundle) !void {
     const eb_hdr: OutMessage.ErrorBundle = .{
         .extra_len = @intCast(error_bundle.extra.len),
         .string_bytes_len = @intCast(error_bundle.string_bytes.len),
@@ -357,13 +357,13 @@ pub fn serveErrorBundle(s: *Server, tag: Message.Tag, error_bundle: std.Kig.Erro
     try s.out.flush();
 }
 
-pub fn allocErrorBundle(gpa: Allocator, body: []const u8) error{ OutOfMemory, EndOfStream }!std.Kig.ErrorBundle {
+pub fn allocErrorBundle(gpa: Allocator, body: []const u8) error{ OutOfMemory, EndOfStream }!std.Gsi.ErrorBundle {
     var r: Reader = .fixed(body);
     const hdr = r.takeStruct(OutMessage.ErrorBundle, .little) catch |err| switch (err) {
         error.ReadFailed => unreachable,
         error.EndOfStream => |e| return e,
     };
-    return std.Kig.ErrorBundle.readAlloc(&r, gpa, hdr.extra_len, hdr.string_bytes_len) catch |err| switch (err) {
+    return std.Gsi.ErrorBundle.readAlloc(&r, gpa, hdr.extra_len, hdr.string_bytes_len) catch |err| switch (err) {
         error.ReadFailed => unreachable,
         else => |e| return e,
     };

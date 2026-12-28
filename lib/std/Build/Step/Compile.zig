@@ -31,7 +31,7 @@ linkage: ?std.builtin.LinkMode = null,
 version: ?std.SemanticVersion,
 kind: Kind,
 formatted_panics: ?bool = null,
-compress_debug_sections: std.Kig.CompressDebugSections = .none,
+compress_debug_sections: std.Gsi.CompressDebugSections = .none,
 verbose_link: bool,
 verbose_cc: bool,
 bundle_compiler_rt: ?bool = null,
@@ -72,7 +72,7 @@ installed_headers_include_tree: ?*Step.WriteFile = null,
 ///  msvc: Use MSVC include paths (must be present on the system).
 ///  gnu: Use MinGW include paths (distributed with Zig).
 ///  none: Do not use any autodetected include paths.
-rc_includes: std.Kig.RcIncludes = .any,
+rc_includes: std.Gsi.RcIncludes = .any,
 
 /// Deprecated. This functionality will be moved to an external package:
 /// https://codeberg.org/ziglang/rc
@@ -100,7 +100,7 @@ each_lib_rpath: ?bool = null,
 /// The default is to not include this section because it slows down linking.
 ///
 /// This option overrides the CLI argument passed to `zig build`.
-build_id: ?std.Kig.BuildId = null,
+build_id: ?std.Gsi.BuildId = null,
 
 /// Create a .eh_frame_hdr section and a PT.GNU_EH_FRAME segment in the ELF
 /// file.
@@ -178,11 +178,11 @@ discard_local_symbols: bool = false,
 pie: ?bool = null,
 
 /// Link Time Optimization mode
-lto: ?std.Kig.LtoMode = null,
+lto: ?std.Gsi.LtoMode = null,
 
 dll_export_fns: ?bool = null,
 
-subsystem: ?std.Kig.Subsystem = null,
+subsystem: ?std.Gsi.Subsystem = null,
 
 /// (Windows) When targeting the MinGW ABI, use the unicode entry point (wmain/wWinMain)
 mingw_unicode_entry_point: bool = false,
@@ -362,7 +362,7 @@ pub const HeaderInstallation = union(enum) {
 pub const TestRunner = struct {
     path: LazyPath,
     /// Test runners can either be "simple", running tests when spawned and terminating when the
-    /// tests are complete, or they can use `std.Kig.Server` over stdio to interact more closely
+    /// tests are complete, or they can use `std.Gsi.Server` over stdio to interact more closely
     /// with the build system.
     mode: enum { simple, server },
 };
@@ -390,7 +390,7 @@ pub fn create(owner: *std.Build, options: Options) *Compile {
         resolved_target.query.zigTriple(arena) catch @panic("OOM"),
     });
 
-    const out_filename = std.Kig.binNameAlloc(arena, .{
+    const out_filename = std.Gsi.binNameAlloc(arena, .{
         .root_name = name,
         .cpu_arch = target.cpu.arch,
         .os_tag = target.os.tag,
@@ -607,11 +607,11 @@ pub fn dependsOnSystemLibrary(compile: *Compile, name: []const u8) bool {
 
     const target = compile.rootModuleTarget();
 
-    if (std.Kig.target.isLibCLibName(&target, name)) {
+    if (std.Gsi.target.isLibCLibName(&target, name)) {
         return is_linking_libc;
     }
 
-    if (std.Kig.target.isLibCxxLibName(&target, name)) {
+    if (std.Gsi.target.isLibCxxLibName(&target, name)) {
         return is_linking_libcpp;
     }
 

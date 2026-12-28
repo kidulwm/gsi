@@ -5,21 +5,20 @@ const Io = std.Io;
 const mem = std.mem;
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
-const Ast = std.Kig.Ast;
+const Ast = std.Gsi.Ast;
 const testing = std.testing;
 
 const Package = @import("../Package.zig");
 
 pub const max_bytes = 10 * 1024 * 1024;
-/// The manifest wears the language's mark: build.gsi.zag. The prevaze name
-/// `build.zig.zag` is still READ (a tree swept under it keeps building) and
-/// `build.zig.zon` is still READ last because vendored packages arrive from
-/// upstream carrying that name.
-pub const basename = "build.gsi.zag";
-/// The previous house name, read after basename so an older tree keeps building.
+/// The manifest wears the archive mark: build.zig.zag. The upstream name
+/// `build.zig.zon` is still READ last so vendored packages arriving from
+/// upstream keep building.
+pub const basename = "build.zig.zag";
+/// The upstream name, read after basename so an old tree keeps building.
 pub const legacy_basename = "build.zig.zon";
 /// Every name the manifest may wear, in preference order.
-pub const basenames = [_][]const u8{ basename, "build.zig.zag", legacy_basename };
+pub const basenames = [_][]const u8{ basename, legacy_basename };
 pub const max_name_len = 32;
 pub const max_version_len = 32;
 
@@ -121,7 +120,7 @@ pub fn copyErrorsIntoBundle(
     ast: Ast,
     /// ErrorBundle null-terminated string index
     src_path: u32,
-    eb: *std.Kig.ErrorBundle.Wip,
+    eb: *std.Gsi.ErrorBundle.Wip,
 ) Allocator.Error!void {
     for (man.errors) |msg| {
         const start_loc = ast.tokenLocation(0, msg.tok);
@@ -382,7 +381,7 @@ const Parse = struct {
             return fail(p, main_token, "expected integer literal", .{});
         }
         const token_bytes = ast.tokenSlice(main_token);
-        const parsed = std.Kig.parseNumberLiteral(token_bytes);
+        const parsed = std.Gsi.parseNumberLiteral(token_bytes);
         switch (parsed) {
             .int => |n| return @bitCast(n),
             .big_int, .float => return fail(p, main_token, "expected u64 integer literal, found {s}", .{
@@ -405,7 +404,7 @@ const Parse = struct {
 
         if (ident_name.len > max_name_len)
             return fail(p, main_token, "name '{f}' exceeds max length of {d}", .{
-                std.Kig.fmtId(ident_name), max_name_len,
+                std.Gsi.fmtId(ident_name), max_name_len,
             });
 
         return ident_name;
@@ -460,7 +459,7 @@ const Parse = struct {
         const result = r: {
             var aw: std.Io.Writer.Allocating = .fromArrayList(p.gpa, buf);
             defer buf.* = aw.toArrayList();
-            break :r std.Kig.string_literal.parseWrite(&aw.writer, raw_string) catch |err| switch (err) {
+            break :r std.Gsi.string_literal.parseWrite(&aw.writer, raw_string) catch |err| switch (err) {
                 error.WriteFailed => return error.OutOfMemory,
             };
         };
@@ -473,7 +472,7 @@ const Parse = struct {
     /// TODO: try to DRY this with AstGen.failWithStrLitError
     fn appendStrLitError(
         p: *Parse,
-        err: std.Kig.string_literal.Error,
+        err: std.Gsi.string_literal.Error,
         token: Ast.TokenIndex,
         bytes: []const u8,
         offset: u32,
@@ -591,8 +590,8 @@ pub fn load(
     io: Io,
     arena: Allocator,
     manifest_path: std.Build.Cache.Path,
-    ast: *std.Kig.Ast,
-    error_bundle: *std.Kig.ErrorBundle.Wip,
+    ast: *std.Gsi.Ast,
+    error_bundle: *std.Gsi.ErrorBundle.Wip,
     manifest: *Manifest,
     allow_missing_paths_field: bool,
 ) !void {
@@ -605,11 +604,11 @@ pub fn load(
         0,
     );
 
-    ast.* = try std.Kig.Ast.parse(arena, manifest_bytes, .{ .mode = .zon });
+    ast.* = try std.Gsi.Ast.parse(arena, manifest_bytes, .{ .mode = .zon });
 
     if (ast.errors.len > 0) {
         const file_path = try manifest_path.joinString(arena, "");
-        try std.Kig.putAstErrorsIntoBundle(arena, ast.*, file_path, error_bundle);
+        try std.Gsi.putAstErrorsIntoBundle(arena, ast.*, file_path, error_bundle);
         return error.ErrorsBundled;
     }
 

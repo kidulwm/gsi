@@ -8,18 +8,18 @@ const fs = std.fs;
 const mem = std.mem;
 const process = std.process;
 const Allocator = mem.Allocator;
-const Ast = std.zig.Ast;
-const Color = std.zig.Color;
+const Ast = std.Gsi.Ast;
+const Color = std.Gsi.Color;
 const warn = std.log.warn;
 const cleanExit = std.process.cleanExit;
 const Cache = std.Build.Cache;
 const Path = std.Build.Cache.Path;
 const Directory = std.Build.Cache.Directory;
-const EnvVar = std.zig.EnvVar;
-const LibCInstallation = std.zig.LibCInstallation;
-const AstGen = std.zig.AstGen;
-const ZonGen = std.zig.ZonGen;
-const Server = std.zig.Server;
+const EnvVar = std.Gsi.EnvVar;
+const LibCInstallation = std.Gsi.LibCInstallation;
+const AstGen = std.Gsi.AstGen;
+const ZonGen = std.Gsi.ZonGen;
+const Server = std.Gsi.Server;
 const stringToEnum = std.meta.stringToEnum;
 
 pub const tracy = @import("tracy.zig");
@@ -71,13 +71,13 @@ var stdin_buffer: [4096]u8 align(std.heap.page_size_min) = undefined;
 var stdout_buffer: [4096]u8 align(std.heap.page_size_min) = undefined;
 
 const normal_usage =
-    \\Usage: zig [command] [options]
+    \\Usage: gsi [command] [options]
     \\
     \\Commands:
     \\
-    \\  build            Build project from build.kig (build.zig still accepted)
+    \\  build            Build project from build.gsi (build.kig, build.zig still read)
     \\  fetch            Copy a package into global cache and print its hash
-    \\  init             Initialize a Zig package in the current directory
+    \\  init             Initialize a GSI package in the current directory
     \\
     \\  build-exe        Create executable from source or object files
     \\  build-lib        Create library from source or object files
@@ -87,28 +87,28 @@ const normal_usage =
     \\  run              Create executable and run immediately
     \\
     \\  ast-check        Look for simple compile errors in any set of files
-    \\  fmt              Reformat Zig source into canonical form
+    \\  fmt              Reformat GSI source into canonical form
     \\  reduce           Minimize a bug report
-    \\  translate-c      Convert C code to Zig code
+    \\  translate-c      Convert C code to GSI code
     \\
     \\  ar               Combine object files into static archive
-    \\  cc               Use Zig as a drop-in C compiler
-    \\  c++              Use Zig as a drop-in C++ compiler
-    \\  dlltool          Use Zig as a drop-in dlltool.exe
-    \\  lib              Use Zig as a drop-in lib.exe
+    \\  cc               Use GSI as a drop-in C compiler
+    \\  c++              Use GSI as a drop-in C++ compiler
+    \\  dlltool          Use GSI as a drop-in dlltool.exe
+    \\  lib              Use GSI as a drop-in lib.exe
     \\  objcopy          Manipulate executables and relocatables
     \\  objdump          Print information about executables and relocatables
-    \\  ranlib           Use Zig as a drop-in ranlib
-    \\  rc               Use Zig as a drop-in rc.exe
+    \\  ranlib           Use GSI as a drop-in ranlib
+    \\  rc               Use GSI as a drop-in rc.exe
     \\
     \\  env              Print lib path, std path, cache directory, and version
     \\  help             Print this help and exit
-    \\  cache-cat        Print a zig-cache manifest file as zon
+    \\  cache-cat        Print a gsi-cache manifest file as zon
     \\  std              View standard library documentation in a browser
     \\  libc             Display native libc paths file or validate one
     \\  targets          List available compilation targets
     \\  version          Print version number and exit
-    \\  zen              Print Zen of Zig and exit
+    \\  zen              Print Zen of GSI and exit
     \\
     \\General Options:
     \\
@@ -286,19 +286,19 @@ fn mainArgs(
         dev.check(.cc_command);
         // In this case we have accidentally invoked ourselves as "the system C compiler"
         // to figure out where libc is installed. This is essentially infinite recursion
-        // via child process execution due to the CC environment variable pointing to Zig.
+        // via child process execution due to the CC environment variable pointing to GSI.
         // Here we ignore the CC environment variable and exec `cc` as a child process.
-        // However it's possible Zig is installed as *that* C compiler as well, which is
+        // However it's possible GSI is installed as *that* C compiler as well, which is
         // why we have this additional environment variable here to check.
 
         const inf_loop_env_key: EnvVar = .ZIG_IS_AVOIDING_CALLING_ITSELF;
         if (inf_loop_env_key.isSet(environ_map)) {
             fatal("{s}", .{
-                "The compilation links against libc, but Zig is unable to provide a libc " ++
+                "The compilation links against libc, but GSI is unable to provide a libc " ++
                     "for this operating system, and no --libc " ++
-                    "parameter was provided, so Zig attempted to invoke the system C compiler " ++
+                    "parameter was provided, so GSI attempted to invoke the system C compiler " ++
                     "in order to determine where libc is installed. However the system C " ++
-                    "compiler is `zig cc`, so no libc installation was found.",
+                    "compiler is `gsi cc`, so no libc installation was found.",
             });
         }
         try environ_map.put(@tagName(inf_loop_env_key), "1");
@@ -382,7 +382,7 @@ fn mainArgs(
             return buildOutputType(gpa, arena, io, args, .translate_c, environ_map);
         },
         .rc => {
-            const use_server = cmd_args.len > 0 and std.mem.eql(u8, cmd_args[0], "--zig-integration");
+            const use_server = cmd_args.len > 0 and (std.mem.eql(u8, cmd_args[0], "--gsi-integration") or std.mem.eql(u8, cmd_args[0], "--zig-integration"));
             return jitCmd(gpa, arena, io, cmd_args, environ_map, .{
                 .cmd_name = "resinator",
                 .root_src_path = "resinator/main.zig",
@@ -420,20 +420,20 @@ fn mainArgs(
             dev.check(.targets_command);
             const self_exe_path = switch (native_os) {
                 .wasi => {},
-                else => process.executablePathAlloc(io, arena) catch |err| fatal("unable to find zig self exe path: {t}", .{err}),
+                else => process.executablePathAlloc(io, arena) catch |err| fatal("unable to find gsi self exe path: {t}", .{err}),
             };
-            var dirs: std.zig.Directories = .init(arena, io, .{
-                .override_zig_lib = EnvVar.ZIG_LIB_DIR.get(environ_map),
+            var dirs: std.Gsi.Directories = .init(arena, io, .{
+                .override_zig_lib = (EnvVar.GSI_LIB_DIR.get(environ_map) orelse EnvVar.ZIG_LIB_DIR.get(environ_map)),
                 .override_global_cache = EnvVar.ZIG_GLOBAL_CACHE_DIR.get(environ_map),
                 .build_root = null,
                 .local_cache_strat = .global,
                 .preopens = preopens,
                 .self_exe_path = self_exe_path,
                 .environ_map = environ_map,
-                .cwd = try std.zig.getResolvedCwd(io, arena),
+                .cwd = try std.Gsi.getResolvedCwd(io, arena),
             });
             defer dirs.deinit(io);
-            const host = std.zig.resolveTargetQueryOrFatal(io, .{});
+            const host = std.Gsi.resolveTargetQueryOrFatal(io, .{});
             var stdout_writer = Io.File.stdout().writer(io, &stdout_buffer);
             try @import("print_targets.zig").cmdTargets(
                 arena,
@@ -454,20 +454,20 @@ fn mainArgs(
             dev.check(.env_command);
             const self_exe_path = switch (native_os) {
                 .wasi => args[0],
-                else => process.executablePathAlloc(io, arena) catch |err| fatal("unable to find zig self exe path: {t}", .{err}),
+                else => process.executablePathAlloc(io, arena) catch |err| fatal("unable to find gsi self exe path: {t}", .{err}),
             };
-            var dirs: std.zig.Directories = .init(arena, io, .{
-                .override_zig_lib = EnvVar.ZIG_LIB_DIR.get(environ_map),
+            var dirs: std.Gsi.Directories = .init(arena, io, .{
+                .override_zig_lib = (EnvVar.GSI_LIB_DIR.get(environ_map) orelse EnvVar.ZIG_LIB_DIR.get(environ_map)),
                 .override_global_cache = EnvVar.ZIG_GLOBAL_CACHE_DIR.get(environ_map),
                 .build_root = null,
                 .local_cache_strat = .global,
                 .preopens = preopens,
                 .self_exe_path = if (native_os != .wasi) self_exe_path,
                 .environ_map = environ_map,
-                .cwd = try std.zig.getResolvedCwd(io, arena),
+                .cwd = try std.Gsi.getResolvedCwd(io, arena),
             });
             defer dirs.deinit(io);
-            const host = std.zig.resolveTargetQueryOrFatal(io, .{});
+            const host = std.Gsi.resolveTargetQueryOrFatal(io, .{});
             var stdout_writer = Io.File.stdout().writer(io, &stdout_buffer);
             try @import("print_env.zig").cmdEnv(
                 arena,
@@ -509,15 +509,15 @@ fn mainArgs(
 }
 
 const compile_usage =
-    \\Usage: zig build-exe   [options] [files]
-    \\       zig build-lib   [options] [files]
-    \\       zig build-obj   [options] [files]
-    \\       zig test        [options] [files]
-    \\       zig run         [options] [files] [-- [args]]
-    \\       zig translate-c [options] [file]
+    \\Usage: gsi build-exe   [options] [files]
+    \\       gsi build-lib   [options] [files]
+    \\       gsi build-obj   [options] [files]
+    \\       gsi test        [options] [files]
+    \\       gsi run         [options] [files] [-- [args]]
+    \\       gsi translate-c [options] [file]
     \\
     \\Supported file types:
-    \\                         .zig    Zig source code
+    \\                         .gsi    GSI source code
     \\                           .o    ELF object file
     \\                           .o    Mach-O (macOS) object file
     \\                           .o    WebAssembly object file
@@ -561,7 +561,7 @@ const compile_usage =
     \\  --show-builtin            Output the source of @import("builtin") then exit
     \\  --cache-dir [path]        Override the local cache directory
     \\  --global-cache-dir [path] Override the global cache directory
-    \\  --zig-lib-dir [path]      Override path to Zig installation lib directory
+    \\  --gsi-lib-dir [path]      Override path to GSI installation lib directory
     \\  --build-root [path]       Override path to project source files
     \\
     \\Global Compile Options:
@@ -668,7 +668,7 @@ const compile_usage =
     \\  -rcincludes=[type]        Set the type of includes to use when compiling .rc source files
     \\    any                     (default) Use msvc if available, fall back to gnu
     \\    msvc                    Use msvc include paths (must be present on the system)
-    \\    gnu                     Use mingw include paths (distributed with Zig)
+    \\    gnu                     Use mingw include paths (distributed with GSI)
     \\    none                    Do not use any autodetected include paths
     \\
     \\Global Link Options:
@@ -789,12 +789,12 @@ const compile_usage =
     \\  --test-runner [path]           Specify a custom test runner
     \\  --test-execve                  Runs the test binary with execve if available instead of as a child process
     \\
-    \\Debug Options (Zig Compiler Development):
+    \\Debug Options (GSI Compiler Development):
     \\  -fopt-bisect-limit=[limit]   Only run [limit] first LLVM optimization passes
     \\  -fstack-report               Print stack size diagnostics
     \\  --verbose-link               Display linker invocations
     \\  --verbose-cc                 Display C compiler invocations
-    \\  --verbose-air                Enable compiler debug output for Zig AIR
+    \\  --verbose-air                Enable compiler debug output for GSI AIR
     \\  --verbose-intern-pool        Enable compiler debug output for InternPool
     \\  --verbose-generic-instances  Enable compiler debug output for generic instance generation
     \\  --verbose-llvm-ir[=path]     Enable compiler debug output for unoptimized LLVM IR
@@ -828,7 +828,7 @@ const Emit = union(enum) {
     yes_default_path,
     yes: []const u8,
 
-    const OutputToCacheReason = enum { listen, @"zig run", @"zig test" };
+    const OutputToCacheReason = enum { listen, @"gsi run", @"gsi test" };
     fn resolve(emit: Emit, io: Io, default_basename: []const u8, output_to_cache: ?OutputToCacheReason) Compilation.CreateOptions.Emit {
         return switch (emit) {
             .no => .no,
@@ -836,7 +836,7 @@ const Emit = union(enum) {
             .yes => |path| if (output_to_cache) |reason| {
                 switch (reason) {
                     .listen => fatal("--listen incompatible with explicit output path {q}", .{path}),
-                    .@"zig run", .@"zig test" => fatal(
+                    .@"gsi run", .@"gsi test" => fatal(
                         "{q} with explicit output path {q} requires explicit '-femit-bin=path' or '-fno-emit-bin'",
                         .{ @tagName(reason), path },
                     ),
@@ -971,7 +971,7 @@ fn buildOutputType(
     var disable_c_depfile = false;
     var linker_sort_section: ?link.File.Lld.Elf.SortSection = null;
     var linker_gc_sections: ?bool = null;
-    var linker_compress_debug_sections: ?std.zig.CompressDebugSections = null;
+    var linker_compress_debug_sections: ?std.Gsi.CompressDebugSections = null;
     var linker_allow_shlib_undefined: ?bool = null;
     var allow_so_scripts: bool = false;
     var linker_bind_global_refs_locally: ?bool = null;
@@ -1010,15 +1010,15 @@ fn buildOutputType(
     var image_base: ?u64 = null;
     var link_eh_frame_hdr = false;
     var link_emit_relocs = false;
-    var build_id: ?std.zig.BuildId = null;
+    var build_id: ?std.Gsi.BuildId = null;
     var runtime_args_start: ?usize = null;
     var test_filters: std.ArrayList([]const u8) = .empty;
     var test_runner_path: ?[]const u8 = null;
     var override_local_cache_dir: ?[]const u8 = EnvVar.ZIG_LOCAL_CACHE_DIR.get(environ_map);
     var override_global_cache_dir: ?[]const u8 = EnvVar.ZIG_GLOBAL_CACHE_DIR.get(environ_map);
-    var override_lib_dir: ?[]const u8 = EnvVar.ZIG_LIB_DIR.get(environ_map);
+    var override_lib_dir: ?[]const u8 = (EnvVar.GSI_LIB_DIR.get(environ_map) orelse EnvVar.ZIG_LIB_DIR.get(environ_map));
     var clang_preprocessor_mode: Compilation.ClangPreprocessorMode = .no;
-    var subsystem: ?std.zig.Subsystem = null;
+    var subsystem: ?std.Gsi.Subsystem = null;
     var major_subsystem_version: ?u16 = null;
     var minor_subsystem_version: ?u16 = null;
     var mingw_unicode_entry_point: bool = false;
@@ -1043,7 +1043,7 @@ fn buildOutputType(
     var extra_cflags: std.ArrayList([]const u8) = .empty;
     var extra_rcflags: std.ArrayList([]const u8) = .empty;
     var symbol_wrap_set: std.array_hash_map.String(void) = .empty;
-    var rc_includes: std.zig.RcIncludes = .any;
+    var rc_includes: std.Gsi.RcIncludes = .any;
     var manifest_file: ?[]const u8 = null;
     var linker_export_symbol_names: std.ArrayList([]const u8) = .empty;
     var build_root_path: ?[]const u8 = null;
@@ -1290,7 +1290,7 @@ fn buildOutputType(
                     } else if (mem.eql(u8, arg, "-install_name")) {
                         install_name = args_iter.nextOrFatal();
                     } else if (mem.cutPrefix(u8, arg, "--compress-debug-sections=")) |param| {
-                        linker_compress_debug_sections = stringToEnum(std.zig.CompressDebugSections, param) orelse {
+                        linker_compress_debug_sections = stringToEnum(std.Gsi.CompressDebugSections, param) orelse {
                             fatal("expected --compress-debug-sections=[none|zlib|zstd], found: {s}", .{param});
                         };
                     } else if (mem.eql(u8, arg, "--compress-debug-sections")) {
@@ -1446,7 +1446,7 @@ fn buildOutputType(
                         override_local_cache_dir = args_iter.nextOrFatal();
                     } else if (mem.eql(u8, arg, "--global-cache-dir")) {
                         override_global_cache_dir = args_iter.nextOrFatal();
-                    } else if (mem.eql(u8, arg, "--zig-lib-dir")) {
+                    } else if (mem.eql(u8, arg, "--gsi-lib-dir") or mem.eql(u8, arg, "--zig-lib-dir")) {
                         override_lib_dir = args_iter.nextOrFatal();
                     } else if (mem.eql(u8, arg, "--build-root")) {
                         build_root_path = args_iter.nextOrFatal();
@@ -1471,7 +1471,7 @@ fn buildOutputType(
                         listen = .stdio;
                     } else if (mem.eql(u8, arg, "--debug-link-snapshot")) {
                         if (!build_options.enable_debug_extensions) {
-                            warn("Zig was compiled without debug extensions. --debug-link-snapshot has no effect.", .{});
+                            warn("GSI was compiled without debug extensions. --debug-link-snapshot has no effect.", .{});
                         } else {
                             enable_link_snapshots = true;
                         }
@@ -1483,7 +1483,7 @@ fn buildOutputType(
                         if (build_options.enable_debug_extensions) {
                             debug_incremental = true;
                         } else {
-                            warn("Zig was compiled without debug extensions. --debug-incremental has no effect.", .{});
+                            warn("GSI was compiled without debug extensions. --debug-incremental has no effect.", .{});
                         }
                     } else if (mem.eql(u8, arg, "-fincremental")) {
                         dev.check(.incremental);
@@ -1801,14 +1801,14 @@ fn buildOutputType(
                     } else if (mem.eql(u8, arg, "--build-id")) {
                         build_id = .fast;
                     } else if (mem.cutPrefix(u8, arg, "--build-id=")) |style| {
-                        build_id = std.zig.BuildId.parse(style) catch |err| {
+                        build_id = std.Gsi.BuildId.parse(style) catch |err| {
                             fatal("unable to parse --build-id style {q}: {t}", .{ style, err });
                         };
                     } else if (mem.eql(u8, arg, "--debug-compile-errors")) {
                         if (build_options.enable_debug_extensions) {
                             debug_compile_errors = true;
                         } else {
-                            warn("Zig was compiled without debug extensions. --debug-compile-errors has no effect.", .{});
+                            warn("GSI was compiled without debug extensions. --debug-compile-errors has no effect.", .{});
                         }
                     } else if (mem.eql(u8, arg, "--verbose-link")) {
                         verbose_link = true;
@@ -1948,7 +1948,7 @@ fn buildOutputType(
                     },
                     .zig => {
                         if (root_src_file) |other| {
-                            fatal("found another zig file {q} after root source file {q}", .{ arg, other });
+                            fatal("found another gsi file {q} after root source file {q}", .{ arg, other });
                         } else root_src_file = arg;
                     },
                     .unknown => {
@@ -1999,7 +1999,7 @@ fn buildOutputType(
                     .o => {
                         // We handle -o /dev/null equivalent to -fno-emit-bin because
                         // otherwise our atomic rename into place will fail. This also
-                        // makes Zig do less work, avoiding pointless file system operations.
+                        // makes GSI do less work, avoiding pointless file system operations.
                         if (mem.eql(u8, it.only_arg, "/dev/null")) {
                             emit_bin = .no;
                         } else {
@@ -2081,7 +2081,7 @@ fn buildOutputType(
                         },
                         .zig => {
                             if (root_src_file) |other| {
-                                fatal("found another zig file {q} after root source file {q}", .{ it.only_arg, other });
+                                fatal("found another gsi file {q} after root source file {q}", .{ it.only_arg, other });
                             } else root_src_file = it.only_arg;
                         },
                     },
@@ -2114,7 +2114,7 @@ fn buildOutputType(
                             switch (compiler_rt_classification) {
                                 .only_compiler_rt, .both => {
                                     // We need this variable separately from `want_compiler_rt` because of
-                                    // invocations such as `zig cc -lcompiler_rt -nostdlib`. If we just set
+                                    // invocations such as `gsi cc -lcompiler_rt -nostdlib`. If we just set
                                     // `want_compiler_rt = true` here, processing of the later `-nostdlib`
                                     // would undo that.
                                     zig_cc_explicitly_link_compiler_rt = true;
@@ -2259,7 +2259,7 @@ fn buildOutputType(
                                     // if split and added to `linker_args`, as there are argument-less
                                     // variants of them.
                                     if (mem.eql(u8, key, "--build-id")) {
-                                        build_id = std.zig.BuildId.parse(value) catch |err| {
+                                        build_id = std.Gsi.BuildId.parse(value) catch |err| {
                                             fatal("unable to parse --build-id style {q}: {t}", .{ value, err });
                                         };
                                         continue;
@@ -2467,7 +2467,7 @@ fn buildOutputType(
                                 // if split and added to `linker_args`, as there are argument-less
                                 // variants of them.
                                 if (mem.eql(u8, key, "--build-id")) {
-                                    build_id = std.zig.BuildId.parse(value) catch |err| {
+                                    build_id = std.Gsi.BuildId.parse(value) catch |err| {
                                         fatal("unable to parse --build-id style {q}: {t}", .{ value, err });
                                     };
                                     continue;
@@ -2580,7 +2580,7 @@ fn buildOutputType(
                         if (it.only_arg.len == 0) {
                             linker_compress_debug_sections = .zlib;
                         } else {
-                            linker_compress_debug_sections = stringToEnum(std.zig.CompressDebugSections, it.only_arg) orelse {
+                            linker_compress_debug_sections = stringToEnum(std.Gsi.CompressDebugSections, it.only_arg) orelse {
                                 fatal("expected [none|zlib|zstd] after --compress-debug-sections, found {q}", .{it.only_arg});
                             };
                         }
@@ -2798,7 +2798,7 @@ fn buildOutputType(
                     }
                 } else if (mem.eql(u8, arg, "--compress-debug-sections")) {
                     const arg1 = linker_args_it.nextOrFatal();
-                    linker_compress_debug_sections = stringToEnum(std.zig.CompressDebugSections, arg1) orelse {
+                    linker_compress_debug_sections = stringToEnum(std.Gsi.CompressDebugSections, arg1) orelse {
                         fatal("expected [none|zlib|zstd] after --compress-debug-sections, found {q}", .{arg1});
                     };
                 } else if (mem.cutPrefix(u8, arg, "-z")) |z_rest| {
@@ -2852,7 +2852,7 @@ fn buildOutputType(
                     try force_undefined_symbols.put(arena, linker_args_it.nextOrFatal(), {});
                 } else if (mem.eql(u8, arg, "-w")) {
                     // This ignores the -w flag of ld64 and ld64.lld to suppress all linker warnings
-                    // since Zig doesn't emit linker warnings.
+                    // since GSI doesn't emit linker warnings.
                 } else if (mem.eql(u8, arg, "-x") or mem.eql(u8, arg, "--discard-all")) {
                     discard_local_symbols = true;
                 } else if (mem.eql(u8, arg, "--stack") or mem.eql(u8, arg, "-stack_size")) {
@@ -2870,7 +2870,7 @@ fn buildOutputType(
                     // doesn't even care what the PE file wants and relocates it anyway.
                     //
                     // Unfortunately, Libtool hardcodes usage of this archaic flag when targeting
-                    // MinGW, so to make `zig cc` for that use case work, accept and ignore the
+                    // MinGW, so to make `gsi cc` for that use case work, accept and ignore the
                     // flag, and warn the user that it has no effect.
                     warn("auto-image-base options are unimplemented and ignored", .{});
                 } else if (mem.eql(u8, arg, "-T") or mem.eql(u8, arg, "--script")) {
@@ -3052,9 +3052,9 @@ fn buildOutputType(
                 } else if (mem.eql(u8, arg, "-V")) {
                     warn("ignoring request for supported emulations: unimplemented", .{});
                 } else if (mem.eql(u8, arg, "-v")) {
-                    try Io.File.stdout().writeStreamingAll(io, "zig ld " ++ build_options.version ++ "\n");
+                    try Io.File.stdout().writeStreamingAll(io, "gsi ld " ++ build_options.version ++ "\n");
                 } else if (mem.eql(u8, arg, "--version")) {
-                    try Io.File.stdout().writeStreamingAll(io, "zig ld " ++ build_options.version ++ "\n");
+                    try Io.File.stdout().writeStreamingAll(io, "gsi ld " ++ build_options.version ++ "\n");
                     process.exit(0);
                 } else {
                     fatal("unsupported linker arg: {s}", .{arg});
@@ -3081,7 +3081,7 @@ fn buildOutputType(
                 }
             }
 
-            // precompiled header syntax: "zig cc -x c-header test.h -o test.pch"
+            // precompiled header syntax: "gsi cc -x c-header test.h -o test.pch"
             const emit_pch = if (file_ext) |fe| switch (fe) {
                 .h, .hpp, .hm, .hmm => c_out_mode == null,
                 else => false,
@@ -3136,7 +3136,7 @@ fn buildOutputType(
                     create_module.opts.output_mode = .Obj;
                     // An error message is generated when there is more than 1 C source file.
                     if (create_module.c_source_files.items.len != 1) {
-                        // For example `zig cc` and no args should print the "no input files" message.
+                        // For example `gsi cc` and no args should print the "no input files" message.
                         return process.exit(try clangMain(arena, all_args));
                     }
                     if (emit_pch) {
@@ -3173,7 +3173,7 @@ fn buildOutputType(
                 !anyObjectLinkInputs(create_module.cli_link_inputs.items) and
                 root_src_file == null)
             {
-                // For example `zig cc` and no args should print the "no input files" message.
+                // For example `gsi cc` and no args should print the "no input files" message.
                 // There could be other reasons to punt to clang, for example, --help.
                 return process.exit(try clangMain(arena, all_args));
             }
@@ -3193,8 +3193,8 @@ fn buildOutputType(
     }
 
     if (show_builtin and root_src_file == null) {
-        // Without this, there will be no main module created and no zig
-        // compilation unit, and therefore also no builtin.zig contents
+        // Without this, there will be no main module created and no gsi
+        // compilation unit, and therefore also no builtin.gsi contents
         // created.
         root_src_file = "builtin.zig";
     }
@@ -3234,7 +3234,7 @@ fn buildOutputType(
                 break :b create_module.rc_source_files.items[0].src_path;
 
             if (arg_mode == .run)
-                fatal("`zig run` expects at least one positional argument", .{});
+                fatal("`gsi run` expects at least one positional argument", .{});
 
             fatal("expected a positional argument, -femit-bin=[path], --show-builtin, or --name [name]", .{});
 
@@ -3293,7 +3293,7 @@ fn buildOutputType(
     }
 
     if (!create_module.opts.have_zcu and create_module.opts.is_test) {
-        fatal("`zig test` expects a zig source file argument", .{});
+        fatal("`gsi test` expects a gsi source file argument", .{});
     }
 
     if (c_source_files_owner_index != create_module.c_source_files.items.len) {
@@ -3310,14 +3310,14 @@ fn buildOutputType(
 
     const self_exe_path = switch (native_os) {
         .wasi => {},
-        else => process.executablePathAlloc(io, arena) catch |err| fatal("unable to find zig self exe path: {t}", .{err}),
+        else => process.executablePathAlloc(io, arena) catch |err| fatal("unable to find gsi self exe path: {t}", .{err}),
     };
 
-    const cwd_path = try std.zig.getResolvedCwd(io, arena);
+    const cwd_path = try std.Gsi.getResolvedCwd(io, arena);
     std.log.debug("cwd_path={s}", .{cwd_path});
 
     // This `init` calls `fatal` on error.
-    var dirs: std.zig.Directories = .init(arena, io, .{
+    var dirs: std.Gsi.Directories = .init(arena, io, .{
         .override_zig_lib = override_lib_dir,
         .override_global_cache = override_global_cache_dir,
         .build_root = build_root_path,
@@ -3438,14 +3438,14 @@ fn buildOutputType(
     var cleanup_emit_bin_dir: ?Io.Dir = null;
     defer if (cleanup_emit_bin_dir) |*dir| dir.close(io);
 
-    // For `zig run` and `zig test`, we don't want to put the binary in the cwd by default. So, if
+    // For `gsi run` and `gsi test`, we don't want to put the binary in the cwd by default. So, if
     // the binary is requested with no explicit path (as is the default), we emit to the cache.
     const output_to_cache: ?Emit.OutputToCacheReason = switch (listen) {
         .stdio, .ip4 => .listen,
         .none => if (arg_mode == .run and emit_bin == .yes_default_path)
-            .@"zig run"
+            .@"gsi run"
         else if (arg_mode == .zig_test and emit_bin == .yes_default_path)
-            .@"zig test"
+            .@"gsi test"
         else
             null,
     };
@@ -3472,7 +3472,7 @@ fn buildOutputType(
             if (output_to_cache != null) break :emit .yes_cache;
             const name = switch (clang_preprocessor_mode) {
                 .pch => try arena.print("{s}.pch", .{root_name}),
-                else => try std.zig.binNameAlloc(arena, .{
+                else => try std.Gsi.binNameAlloc(arena, .{
                     .root_name = root_name,
                     .cpu_arch = target.cpu.arch,
                     .os_tag = target.os.tag,
@@ -3527,7 +3527,7 @@ fn buildOutputType(
         .Exe => true,
     };
     // Note that cmake when targeting Windows will try to execute
-    // zig cc to make an executable and output an implib too.
+    // gsi cc to make an executable and output an implib too.
     const implib_eligible = is_exe_or_dyn_lib and
         emit_bin_resolved != .no and target.os.tag == .windows;
     if (!implib_eligible) {
@@ -3575,7 +3575,7 @@ fn buildOutputType(
         // clang in which case any cleanup logic that exists for this temporary
         // file will not run and this temp file will be leaked. The filename
         // will be a hash of its contents — so multiple invocations of
-        // `zig cc -` will result in the same temp file name.
+        // `gsi cc -` will result in the same temp file name.
         var f = try dirs.local_cache.handle.createFile(io, dump_path, .{});
         defer f.close(io);
 
@@ -3606,7 +3606,7 @@ fn buildOutputType(
 
     if (build_options.have_llvm and emit_asm_resolved != .no) {
         // LLVM has no way to set this non-globally.
-        const argv = [_][*:0]const u8{ "zig (LLVM option parsing)", "--x86-asm-syntax=intel" };
+        const argv = [_][*:0]const u8{ "gsi (LLVM option parsing)", "--x86-asm-syntax=intel" };
         @import("codegen/llvm/bindings.zig").ParseCommandLineOptions(argv.len, &argv);
     }
 
@@ -3773,19 +3773,19 @@ fn buildOutputType(
                 const triple_name = try target.zigTriple(arena);
                 std.log.err("unable to provide libc for target {q}", .{triple_name});
 
-                for (std.zig.target.available_libcs) |t| {
+                for (std.Gsi.target.available_libcs) |t| {
                     if (t.arch == target.cpu.arch and t.os == target.os.tag) {
                         // If there's a `glibc_min`, there's also an `os_ver`.
                         if (t.glibc_min) |glibc_min| {
-                            std.log.info("zig can provide libc for related target {t}-{t}.{f}-{t}.{d}.{d}", .{
+                            std.log.info("gsi can provide libc for related target {t}-{t}.{f}-{t}.{d}.{d}", .{
                                 t.arch, t.os, t.os_ver.?, t.abi, glibc_min.major, glibc_min.minor,
                             });
                         } else if (t.os_ver) |os_ver| {
-                            std.log.info("zig can provide libc for related target {t}-{t}.{f}-{t}", .{
+                            std.log.info("gsi can provide libc for related target {t}-{t}.{f}-{t}", .{
                                 t.arch, t.os, os_ver, t.abi,
                             });
                         } else {
-                            std.log.info("zig can provide libc for related target {t}-{t}-{t}", .{
+                            std.log.info("gsi can provide libc for related target {t}-{t}-{t}", .{
                                 t.arch, t.os, t.abi,
                             });
                         }
@@ -3887,7 +3887,7 @@ fn buildOutputType(
         };
 
         if (test_exec_args.items.len == 0 and target.ofmt == .c and emit_bin_resolved != .no) {
-            // Default to using `zig run` to execute the produced .c code from `zig test`.
+            // Default to using `gsi run` to execute the produced .c code from `gsi test`.
             try test_exec_args.appendSlice(arena, &.{ self_exe_path_or_argv0, "run" });
             // Skip passing `-ofmt`, we want the default for the target, not `.c` anymore.
 
@@ -3984,7 +3984,7 @@ fn buildOutputType(
 }
 
 const CreateModule = struct {
-    dirs: std.zig.Directories,
+    dirs: std.Gsi.Directories,
     modules: std.array_hash_map.String(CliModule),
     opts: Compilation.Config.Options,
     object_format: ?[]const u8,
@@ -4006,7 +4006,7 @@ const CreateModule = struct {
     rc_source_files: std.ArrayList(Compilation.RcSourceFile),
 
     /// e.g. -m3dnow or -mno-outline-atomics. They correspond to std.Target llvm cpu feature names.
-    /// This array is populated by zig cc frontend and then has to be converted to zig-style
+    /// This array is populated by gsi cc frontend and then has to be converted to gsi-style
     /// CPU features.
     llvm_m_args: std.ArrayList([]const u8),
     sysroot: ?[]const u8,
@@ -4029,7 +4029,7 @@ fn createModule(
     create_module: *CreateModule,
     index: usize,
     parent: ?*Module,
-    color: std.zig.Color,
+    color: std.Gsi.Color,
     environ_map: *process.Environ.Map,
 ) Allocator.Error!*Module {
     const cli_mod = &create_module.modules.values()[index];
@@ -4053,7 +4053,7 @@ fn createModule(
         };
 
         // Before passing the mcpu string in for parsing, we convert any -m flags that were
-        // passed in via zig cc to zig-style.
+        // passed in via gsi cc to gsi-style.
         if (create_module.llvm_m_args.items.len != 0) {
             // If this returns null, we let it fall through to the case below which will
             // run the full parse function and do proper error handling.
@@ -4099,8 +4099,8 @@ fn createModule(
             }
         }
 
-        const target_query = std.zig.parseTargetQueryOrReportFatalError(arena, target_parse_options);
-        const target = std.zig.resolveTargetQueryOrFatal(io, target_query);
+        const target_query = std.Gsi.parseTargetQueryOrReportFatalError(arena, target_parse_options);
+        const target = std.Gsi.resolveTargetQueryOrFatal(io, target_query);
         break :t .{
             .result = target,
             .is_native_os = target_query.isNativeOs(),
@@ -4132,11 +4132,11 @@ fn createModule(
             .name_query => |nq| {
                 const lib_name = nq.name;
 
-                if (std.zig.target.isLibCLibName(target, lib_name)) {
+                if (std.Gsi.target.isLibCLibName(target, lib_name)) {
                     create_module.opts.link_libc = true;
                     continue;
                 }
-                if (std.zig.target.isLibCxxLibName(target, lib_name)) {
+                if (std.Gsi.target.isLibCxxLibName(target, lib_name)) {
                     create_module.opts.link_libcpp = true;
                     continue;
                 }
@@ -4152,7 +4152,7 @@ fn createModule(
 
                 if (target.isMinGW()) {
                     const exists = mingw.libExists(arena, io, target, create_module.dirs.zig_lib, lib_name) catch |err|
-                        fatal("failed to check zig installation for DLL import libs: {t}", .{err});
+                        fatal("failed to check gsi installation for DLL import libs: {t}", .{err});
                     if (exists) {
                         try create_module.windows_libs.put(arena, lib_name, {});
                         continue;
@@ -4227,7 +4227,7 @@ fn createModule(
             resolved_target.is_native_os and resolved_target.is_native_abi and
             create_module.want_native_include_dirs)
         {
-            var paths = std.zig.system.NativePaths.detect(arena, io, target, environ_map) catch |err|
+            var paths = std.Gsi.system.NativePaths.detect(arena, io, target, environ_map) catch |err|
                 fatal("unable to detect native system paths: {t}", .{err});
             for (paths.warnings.items) |warning| {
                 warn("{s}", .{warning});
@@ -4330,9 +4330,9 @@ fn createModule(
             error.SanitizeThreadRequiresPie => fatal("thread sanitization requires position independent executables", .{}),
             error.SanitizeThreadRequiresLlvmBackend => fatal("thread sanitization requires the LLVM backend", .{}),
             error.BackendLacksErrorTracing => fatal("the selected backend has not yet implemented error return tracing", .{}),
-            error.LlvmLibraryUnavailable => fatal("zig was compiled without LLVM libraries", .{}),
-            error.LldUnavailable => fatal("zig was compiled without LLD libraries", .{}),
-            error.ClangUnavailable => fatal("zig was compiled without Clang libraries", .{}),
+            error.LlvmLibraryUnavailable => fatal("gsi was compiled without LLVM libraries", .{}),
+            error.LldUnavailable => fatal("gsi was compiled without LLD libraries", .{}),
+            error.ClangUnavailable => fatal("gsi was compiled without Clang libraries", .{}),
             error.DllExportFnsRequiresWindows => fatal("only Windows OS targets support DLLs", .{}),
             error.NewLinkerIncompatibleWithLld => fatal("using the new linker is incompatible with using lld", .{}),
             error.NewLinkerIncompatibleObjectFormat => fatal("no new linker available for '{t}' files", .{target.ofmt}),
@@ -4588,7 +4588,7 @@ fn serveUpdateResults(s: *Server, comp: *Compilation) !void {
             std.mem.writeInt(u64, out_link_ns, link_ns, .little);
         }
 
-        const header: std.zig.Server.Message.TimeReport = .{
+        const header: std.Gsi.Server.Message.TimeReport = .{
             .stats = tr.stats,
             .llvm_pass_timings_len = @intCast(tr.llvm_pass_timings.len),
             .files_len = @intCast(files.count()),
@@ -4628,7 +4628,7 @@ fn serveUpdateResults(s: *Server, comp: *Compilation) !void {
     }
 
     // Serve empty error bundle to indicate the update is done.
-    try s.serveErrorBundle(.error_bundle, std.zig.ErrorBundle.empty);
+    try s.serveErrorBundle(.error_bundle, std.Gsi.ErrorBundle.empty);
 }
 
 fn runOrTest(
@@ -4699,7 +4699,7 @@ fn runOrTest(
         fatal("the following command failed to execve with '{t}':\n{s}", .{ err, cmd });
     } else if (!process.can_spawn) {
         fatal("the following command cannot be executed ({t} does not support spawning a child process):\n{f}", .{
-            native_os, std.zig.SubprocessCommand{ .argv = argv.items },
+            native_os, std.Gsi.SubprocessCommand{ .argv = argv.items },
         });
     }
     const term_result = (term: {
@@ -4803,7 +4803,7 @@ fn runOrTestHotSwap(
     const exe_path = switch (builtin.target.os.tag) {
         // On Windows it seems impossible to perform an atomic rename of a file that is currently
         // running in a process. Therefore, we do the opposite. We create a copy of the file in
-        // tmp zig-cache and use it to spawn the child process. This way we are free to update
+        // tmp gsi-cache and use it to spawn the child process. This way we are free to update
         // the binary with each requested hot update.
         .windows => blk: {
             try lf.emit.root_dir.handle.copyFile(lf.emit.sub_path, comp.dirs.local_cache.handle, lf.emit.sub_path, io, .{});
@@ -4849,7 +4849,7 @@ fn runOrTestHotSwap(
 
     if (!process.can_spawn) {
         fatal("the following command cannot be executed ({t} does not support spawning a child process):\n{f}", .{
-            native_os, std.zig.SubprocessCommand{ .argv = argv.items },
+            native_os, std.Gsi.SubprocessCommand{ .argv = argv.items },
         });
     }
 
@@ -4919,7 +4919,7 @@ fn cmdTranslateC(
     const result: Compilation.TranslateCResult = if (status == .hit) .{
         .digest = man.hitDigest(),
         .cache_hit = true,
-        .errors = std.zig.ErrorBundle.empty,
+        .errors = std.Gsi.ErrorBundle.empty,
     } else result: {
         const result = try comp.translateC(
             arena,
@@ -4956,7 +4956,7 @@ fn cmdTranslateC(
         const out_zig_path = try fs.path.join(arena, &.{ "o", &hex_digest, translated_basename });
         const zig_file = comp.dirs.local_cache.handle.openFile(io, out_zig_path, .{}) catch |err| {
             const path = comp.dirs.local_cache.path orelse ".";
-            fatal("unable to open cached translated zig file '{s}{s}{s}': {t}", .{
+            fatal("unable to open cached translated gsi file '{s}{s}{s}': {t}", .{
                 path, fs.path.sep_str, out_zig_path, err,
             });
         };
@@ -4997,7 +4997,7 @@ const JitCmdOptions = struct {
     prepend_seed: bool = false,
     depend_on_aro: bool = false,
     capture: ?*[]u8 = null,
-    /// Send error bundles via std.zig.Server over stdout
+    /// Send error bundles via std.Gsi.Server over stdout
     server: bool = false,
     release_mode: std.lang.Optimize = .fast,
 };
@@ -5047,7 +5047,7 @@ fn jitCmdInner(
 
     const target_query: std.Target.Query = .{};
     const resolved_target: Module.ResolvedTarget = .{
-        .result = std.zig.resolveTargetQueryOrFatal(io, target_query),
+        .result = std.Gsi.resolveTargetQueryOrFatal(io, target_query),
         .is_native_os = true,
         .is_native_abi = true,
         .is_explicit_dynamic_linker = false,
@@ -5061,22 +5061,22 @@ fn jitCmdInner(
     else
         options.release_mode;
     const strip = optimize_mode != .debug;
-    var override_lib_dir: ?[]const u8 = EnvVar.ZIG_LIB_DIR.get(environ_map);
+    var override_lib_dir: ?[]const u8 = (EnvVar.GSI_LIB_DIR.get(environ_map) orelse EnvVar.ZIG_LIB_DIR.get(environ_map));
     const override_global_cache_dir: ?[]const u8 = EnvVar.ZIG_GLOBAL_CACHE_DIR.get(environ_map);
 
-    // Special case: if first arg starts with --zig-lib= then it is handled here.
+    // Special case: if first arg starts with --gsi-lib= then it is handled here.
     var args_i: usize = 0;
     if (args.len - args_i != 0) {
-        if (mem.cutPrefix(u8, args[args_i], "--zig-lib=")) |rest| {
+        if (mem.cutPrefix(u8, args[args_i], "--gsi-lib=")) |rest| {
             override_lib_dir = rest;
             args_i += 1;
         }
     }
 
-    const cwd_path = try std.zig.getResolvedCwd(io, arena);
+    const cwd_path = try std.Gsi.getResolvedCwd(io, arena);
 
     // This `init` calls `fatal` on error.
-    var dirs: std.zig.Directories = .init(arena, io, .{
+    var dirs: std.Gsi.Directories = .init(arena, io, .{
         .override_zig_lib = override_lib_dir,
         .override_global_cache = override_global_cache_dir,
         .build_root = null,
@@ -5161,7 +5161,7 @@ fn jitCmdInner(
 
         if (options.server) {
             var stdout_writer = Io.File.stdout().writer(io, &stdout_buffer);
-            var server: std.zig.Server = .{
+            var server: std.Gsi.Server = .{
                 .out = &stdout_writer.interface,
                 .in = undefined, // won't be receiving messages
             };
@@ -5193,9 +5193,9 @@ fn jitCmdInner(
     if (options.prepend_cmd) |cmd|
         child_argv.appendAssumeCapacity(cmd);
     if (options.prepend_zig_lib_dir_path)
-        child_argv.appendAssumeCapacity(try arena.print("--zig-lib={s}", .{dirs.zig_lib.path orelse "."}));
+        child_argv.appendAssumeCapacity(try arena.print("--gsi-lib={s}", .{dirs.zig_lib.path orelse "."}));
     if (options.prepend_zig_exe_path)
-        child_argv.appendAssumeCapacity(try arena.print("--zig={s}", .{self_exe_path}));
+        child_argv.appendAssumeCapacity(try arena.print("--gsi={s}", .{self_exe_path}));
     if (options.prepend_global_cache_path)
         child_argv.appendAssumeCapacity(try arena.print("--global-cache={s}", .{dirs.global_cache.path orelse "."}));
     if (options.prepend_seed)
@@ -5204,7 +5204,7 @@ fn jitCmdInner(
     child_argv.appendSliceAssumeCapacity(args[args_i..]);
 
     if (EnvVar.ZIG_VERBOSE_CMD.isSet(environ_map)) {
-        const cmd: std.zig.SubprocessCommand = .{
+        const cmd: std.Gsi.SubprocessCommand = .{
             .argv = child_argv.items,
         };
         std.log.info("{f}", .{cmd});
@@ -5279,7 +5279,7 @@ fn argsCopyZ(alloc: Allocator, args: []const []const u8) ![:null]?[*:0]u8 {
 
 pub fn clangMain(alloc: Allocator, args: []const []const u8) error{OutOfMemory}!u8 {
     if (!build_options.have_llvm)
-        fatal("`zig cc` and `zig c++` unavailable: compiler built without LLVM extensions", .{});
+        fatal("`gsi cc` and `gsi c++` unavailable: compiler built without LLVM extensions", .{});
 
     var arena_instance = std.heap.ArenaAllocator.init(alloc);
     defer arena_instance.deinit();
@@ -5293,14 +5293,14 @@ pub fn clangMain(alloc: Allocator, args: []const []const u8) error{OutOfMemory}!
 
 pub fn llvmArMain(alloc: Allocator, args: []const []const u8) error{OutOfMemory}!u8 {
     if (!build_options.have_llvm)
-        fatal("`zig ar`, `zig dlltool`, `zig ranlib', and `zig lib` unavailable: compiler built without LLVM extensions", .{});
+        fatal("`gsi ar`, `gsi dlltool`, `gsi ranlib', and `gsi lib` unavailable: compiler built without LLVM extensions", .{});
 
     var arena_instance = std.heap.ArenaAllocator.init(alloc);
     defer arena_instance.deinit();
     const arena = arena_instance.allocator();
 
     // Convert the args to the format llvm-ar expects.
-    // We intentionally shave off the zig binary at args[0].
+    // We intentionally shave off the gsi binary at args[0].
     const argv = try argsCopyZ(arena, args[1..]);
     const exit_code = ZigLlvmAr_main(@as(c_int, @intCast(argv.len)), argv.ptr);
     return @as(u8, @bitCast(@as(i8, @truncate(exit_code))));
@@ -5316,7 +5316,7 @@ pub fn lldMain(
     can_exit_early: bool,
 ) error{OutOfMemory}!u8 {
     if (!build_options.have_llvm)
-        fatal("`zig {s}` unavailable: compiler built without LLVM extensions", .{args[0]});
+        fatal("`gsi {s}` unavailable: compiler built without LLVM extensions", .{args[0]});
 
     // Print a warning if lld is called multiple times in the same process,
     // since it may misbehave
@@ -5334,7 +5334,7 @@ pub fn lldMain(
     const arena = arena_instance.allocator();
 
     // Convert the args to the format LLD expects.
-    // We intentionally shave off the zig binary at args[0].
+    // We intentionally shave off the gsi binary at args[0].
     const argv = try argsCopyZ(arena, args[1..]);
     // "If an error occurs, false will be returned."
     const ok = rc: {
@@ -5366,7 +5366,7 @@ fn initArgIteratorResponseFile(allocator: Allocator, io: Io, resp_file_path: []c
 
 pub const ClangArgIterator = struct {
     has_next: bool,
-    zig_equivalent: std.zig.ClangCliParam.ZigEquivalent,
+    zig_equivalent: std.Gsi.ClangCliParam.ZigEquivalent,
     only_arg: []const u8,
     second_arg: []const u8,
     other_args: []const []const u8,
@@ -5383,7 +5383,7 @@ pub const ClangArgIterator = struct {
 
     fn init(arena: Allocator, argv: []const []const u8) ClangArgIterator {
         return .{
-            .next_index = 2, // `zig cc foo` this points to `foo`
+            .next_index = 2, // `gsi cc foo` this points to `foo`
             .has_next = argv.len > 2,
             .zig_equivalent = undefined,
             .only_arg = undefined,
@@ -5455,7 +5455,7 @@ pub const ClangArgIterator = struct {
             return;
         }
 
-        const clang_args: []const std.zig.ClangCliParam = @import("clang_options.zon");
+        const clang_args: []const std.Gsi.ClangCliParam = @import("clang_options.zon");
 
         find_clang_arg: for (clang_args) |clang_arg| switch (clang_arg.syntax) {
             .flag => {
@@ -5572,9 +5572,9 @@ fn parseCodeModel(arg: []const u8) std.lang.CodeModel {
 }
 
 const usage_ast_check =
-    \\Usage: zig ast-check [file]
+    \\Usage: gsi ast-check [file]
     \\
-    \\    Given a .zig source file or .zon file, reports any compile errors
+    \\    Given a .gsi source file or .zon file, reports any compile errors
     \\    that can be ascertained on the basis of the source code alone,
     \\    without target information or type checking.
     \\
@@ -5590,7 +5590,7 @@ const usage_ast_check =
 ;
 
 fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: *const std.process.Environ.Map) !void {
-    const Zir = std.zig.Zir;
+    const Zir = std.Gsi.Zir;
 
     var color: Color = Color.settingFromEnvironment(environ_map);
     var want_output_text = false;
@@ -5636,7 +5636,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
         } else Io.File.stdin();
         defer if (zig_source_path != null) f.close(io);
         var file_reader: Io.File.Reader = f.reader(io, &stdin_buffer);
-        break :s std.zig.readSourceFileToEndAlloc(arena, &file_reader) catch |err| {
+        break :s std.Gsi.readSourceFileToEndAlloc(arena, &file_reader) catch |err| {
             fatal("unable to load file {q} for ast-check: {t}", .{ display_path, err });
         };
     };
@@ -5660,7 +5660,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
             const zir = try AstGen.generate(arena, tree);
 
             if (zir.hasCompileErrors()) {
-                var wip_errors: std.zig.ErrorBundle.Wip = try .init(arena);
+                var wip_errors: std.Gsi.ErrorBundle.Wip = try .init(arena);
                 try wip_errors.addZirErrorMessages(zir, tree, source, display_path);
                 var error_bundle = try wip_errors.toOwnedBundle("");
                 try error_bundle.renderToStderr(io, .{}, color);
@@ -5677,12 +5677,12 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
                 }
             }
             if (!build_options.enable_debug_extensions) {
-                fatal("-t option only available in builds of zig with debug extensions", .{});
+                fatal("-t option only available in builds of gsi with debug extensions", .{});
             }
 
             {
                 const token_bytes = @sizeOf(Ast.TokenList) +
-                    tree.tokens.len * (@sizeOf(std.zig.Token.Tag) + @sizeOf(Ast.ByteOffset));
+                    tree.tokens.len * (@sizeOf(std.Gsi.Token.Tag) + @sizeOf(Ast.ByteOffset));
                 const tree_bytes = @sizeOf(Ast) + tree.nodes.len *
                     (@sizeOf(Ast.Node.Tag) +
                         @sizeOf(Ast.TokenIndex) +
@@ -5696,7 +5696,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
                 const extra_bytes = zir.extra.len * @sizeOf(u32);
                 const total_bytes = @sizeOf(Zir) + instruction_bytes + extra_bytes +
                     zir.string_bytes.len * @sizeOf(u8);
-                // zig fmt: off
+                // gsi fmt: off
                 try stdout_bw.print(
                     \\# Source bytes:       {Bi}
                     \\# Tokens:             {} ({Bi})
@@ -5715,7 +5715,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
                     zir.string_bytes.len,
                     zir.extra.len, extra_bytes,
                 });
-                // zig fmt: on
+                // gsi fmt: on
             }
 
             try @import("print_zir.zig").renderAsText(arena, tree, zir, stdout_bw);
@@ -5730,7 +5730,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
         .zon => {
             const zoir = try ZonGen.generate(arena, tree, .{});
             if (zoir.hasCompileErrors()) {
-                var wip_errors: std.zig.ErrorBundle.Wip = try .init(arena);
+                var wip_errors: std.Gsi.ErrorBundle.Wip = try .init(arena);
                 try wip_errors.addZoirErrorMessages(zoir, tree, source, display_path);
                 var error_bundle = try wip_errors.toOwnedBundle("");
                 error_bundle.renderToStderr(io, .{}, color) catch {};
@@ -5742,7 +5742,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
             }
 
             if (!build_options.enable_debug_extensions) {
-                fatal("-t option only available in builds of zig with debug extensions", .{});
+                fatal("-t option only available in builds of gsi with debug extensions", .{});
             }
 
             try @import("print_zoir.zig").renderToWriter(zoir, arena, stdout_bw);
@@ -5754,7 +5754,7 @@ fn cmdAstCheck(arena: Allocator, io: Io, args: []const []const u8, environ_map: 
 
 /// This is only enabled for debug builds.
 fn cmdDumpZir(arena: Allocator, io: Io, args: []const []const u8) !void {
-    const Zir = std.zig.Zir;
+    const Zir = std.Gsi.Zir;
 
     const cache_file = args[0];
 
@@ -5774,7 +5774,7 @@ fn cmdDumpZir(arena: Allocator, io: Io, args: []const []const u8) !void {
         const extra_bytes = zir.extra.len * @sizeOf(u32);
         const total_bytes = @sizeOf(Zir) + instruction_bytes + extra_bytes +
             zir.string_bytes.len * @sizeOf(u8);
-        // zig fmt: off
+        // gsi fmt: off
         try stdout_bw.print(
             \\# Total ZIR bytes:    {Bi}
             \\# Instructions:       {d} ({Bi})
@@ -5787,7 +5787,7 @@ fn cmdDumpZir(arena: Allocator, io: Io, args: []const []const u8) !void {
             zir.string_bytes.len,
             zir.extra.len, extra_bytes,
         });
-        // zig fmt: on
+        // gsi fmt: on
     }
 
     try @import("print_zir.zig").renderAsText(arena, null, zir, stdout_bw);
@@ -5797,7 +5797,7 @@ fn cmdDumpZir(arena: Allocator, io: Io, args: []const []const u8) !void {
 /// This is only enabled for debug builds.
 fn cmdChangelist(arena: Allocator, io: Io, args: []const []const u8, environ_map: *const std.process.Environ.Map) !void {
     const color: Color = Color.settingFromEnvironment(environ_map);
-    const Zir = std.zig.Zir;
+    const Zir = std.Gsi.Zir;
 
     const old_source_path = args[0];
     const new_source_path = args[1];
@@ -5807,7 +5807,7 @@ fn cmdChangelist(arena: Allocator, io: Io, args: []const []const u8, environ_map
             fatal("unable to open old source file {q}: {t}", .{ old_source_path, err });
         defer f.close(io);
         var file_reader: Io.File.Reader = f.reader(io, &stdin_buffer);
-        break :source std.zig.readSourceFileToEndAlloc(arena, &file_reader) catch |err|
+        break :source std.Gsi.readSourceFileToEndAlloc(arena, &file_reader) catch |err|
             fatal("unable to read old source file {q}: {t}", .{ old_source_path, err });
     };
     const new_source = source: {
@@ -5815,7 +5815,7 @@ fn cmdChangelist(arena: Allocator, io: Io, args: []const []const u8, environ_map
             fatal("unable to open new source file {q}: {t}", .{ new_source_path, err });
         defer f.close(io);
         var file_reader: Io.File.Reader = f.reader(io, &stdin_buffer);
-        break :source std.zig.readSourceFileToEndAlloc(arena, &file_reader) catch |err|
+        break :source std.Gsi.readSourceFileToEndAlloc(arena, &file_reader) catch |err|
             fatal("unable to read new source file {q}: {t}", .{ new_source_path, err });
     };
 
@@ -5823,7 +5823,7 @@ fn cmdChangelist(arena: Allocator, io: Io, args: []const []const u8, environ_map
     const old_zir = try AstGen.generate(arena, old_tree);
 
     if (old_zir.loweringFailed()) {
-        var wip_errors: std.zig.ErrorBundle.Wip = try .init(arena);
+        var wip_errors: std.Gsi.ErrorBundle.Wip = try .init(arena);
         try wip_errors.addZirErrorMessages(old_zir, old_tree, old_source, old_source_path);
         var error_bundle = try wip_errors.toOwnedBundle("");
         error_bundle.renderToStderr(io, .{}, color) catch {};
@@ -5834,7 +5834,7 @@ fn cmdChangelist(arena: Allocator, io: Io, args: []const []const u8, environ_map
     const new_zir = try AstGen.generate(arena, new_tree);
 
     if (new_zir.loweringFailed()) {
-        var wip_errors: std.zig.ErrorBundle.Wip = try .init(arena);
+        var wip_errors: std.Gsi.ErrorBundle.Wip = try .init(arena);
         try wip_errors.addZirErrorMessages(new_zir, new_tree, new_source, new_source_path);
         var error_bundle = try wip_errors.toOwnedBundle("");
         error_bundle.renderToStderr(io, .{}, color) catch {};
@@ -5882,9 +5882,9 @@ fn warnAboutForeignBinaries(io: Io, arena: Allocator, opts: struct {
     link_mode: std.lang.LinkMode,
     link_libc: bool,
 }) !void {
-    const host_target = std.zig.resolveTargetQueryOrFatal(io, .{});
+    const host_target = std.Gsi.resolveTargetQueryOrFatal(io, .{});
 
-    switch (std.zig.system.getExternalExecutor(io, opts.target, .{
+    switch (std.Gsi.system.getExternalExecutor(io, opts.target, .{
         .host_cpu_arch = host_target.cpu.arch,
         .host_os_tag = host_target.os.tag,
         .link_mode = opts.link_mode,
@@ -5990,8 +5990,8 @@ fn warnAboutForeignBinaries(io: Io, arena: Allocator, opts: struct {
     }
 }
 
-fn parseSubsystem(arg: []const u8) !std.zig.Subsystem {
-    return stringToEnum(std.zig.Subsystem, arg) orelse
+fn parseSubsystem(arg: []const u8) !std.Gsi.Subsystem {
+    return stringToEnum(std.Gsi.Subsystem, arg) orelse
         fatal("invalid: --subsystem: {q}. Options are:\n{s}", .{
             arg,
             \\  console
@@ -6094,8 +6094,8 @@ const ClangSearchSanitizer = struct {
     };
 };
 
-fn parseRcIncludes(arg: []const u8) std.zig.RcIncludes {
-    return stringToEnum(std.zig.RcIncludes, arg) orelse
+fn parseRcIncludes(arg: []const u8) std.Gsi.RcIncludes {
+    return stringToEnum(std.Gsi.RcIncludes, arg) orelse
         fatal("unsupported rc includes type: {q}", .{arg});
 }
 
@@ -6255,7 +6255,7 @@ fn randInt(io: Io, comptime T: type) T {
 
 fn addDebugLog(arena: Allocator, scope_name: []const u8) error{OutOfMemory}!void {
     if (!build_options.enable_logging) {
-        warn("Zig was compiled without logging enabled (-Dlog). --debug-log has no effect.", .{});
+        warn("GSI was compiled without logging enabled (-Dlog). --debug-log has no effect.", .{});
     } else {
         try log_scopes.append(arena, scope_name);
     }

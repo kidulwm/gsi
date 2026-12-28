@@ -1,7 +1,7 @@
-// The Zig compiler is not intended to be consumed as a package.
+// The Kidul GSI compiler is not intended to be consumed as a package.
 // The sole purpose of this manifest file is to test the compiler.
 .{
-    .name = .zig,
+    .name = .kidul,
     .version = "0.0.0",
     .dependencies = .{
         .standalone_test_cases = .{
@@ -9,5 +9,5 @@
         },
     },
     .paths = .{""},
-    .fingerprint = 0xc1ce108124179e16,
+    .fingerprint = 0x377ccaf447a719be,
 }

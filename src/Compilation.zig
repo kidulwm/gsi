@@ -5056,8 +5056,8 @@ pub fn translateC(
     var argv = std.array_list.Managed([]const u8).init(arena);
     {
         const target = &owner_mod.resolved_target.result;
-        const zig_lib = try arena.print("--zig-lib={f}", .{comp.dirs.zig_lib});
-        try argv.appendSlice(&.{ "--zig-integration", zig_lib, "--", "-x", "c" });
+        const zig_lib = try arena.print("--gsi-lib={f}", .{comp.dirs.zig_lib});
+        try argv.appendSlice(&.{ "--gsi-integration", zig_lib, "--", "-x", "c" });
 
         const resource_path = try comp.dirs.zig_lib.join(arena, &.{ "compiler", "aro", "include" });
         try argv.appendSlice(&.{ "-isystem", resource_path });
@@ -6024,7 +6024,7 @@ fn updateWin32Resource(comp: *Compilation, win32_resource: *Win32Resource, win32
             try argv.appendSlice(&.{
                 self_exe_path,
                 "rc",
-                "--zig-integration",
+                "--gsi-integration",
                 "/:target",
                 @tagName(comp.getTarget().cpu.arch),
                 "/:no-preprocess",
@@ -6090,7 +6090,7 @@ fn updateWin32Resource(comp: *Compilation, win32_resource: *Win32Resource, win32
         try argv.appendSlice(&.{
             self_exe_path,
             "rc",
-            "--zig-integration",
+            "--gsi-integration",
             "/:target",
             @tagName(comp.getTarget().cpu.arch),
             "/:depfile",
