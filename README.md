@@ -5,7 +5,7 @@ the house's own name, mark and compiler — pinned to a release tag we own, so n
 move when someone else's tree moves.
 
     GSI     the language. Sources are `.gsi`, the build file is `build.gsi`.
-    gsi     the compiler. Installs to `gsi-out/`.   (pre-cut name `kig` — see "Honest state")
+    gsi     the compiler. Installs to `gsi-out/`; its std is `std.Gsi`.
     ksm     the desktop. Not a language, not a compiler.
 
     gsi build          # every build: mode=safe, checks ON
@@ -94,18 +94,17 @@ would be hiding our own provenance — so it stays, on every page that states th
 Upstream Zig, cited and never authority: <https://ziglang.org/> — its own README, release notes and
 language reference remain the authority on *Zig*, which is not this language.
 
-## Honest state, 2026-12-26
+## Honest state, 2026-12-28
 
 **Done:** every house source is `.gsi`; every build graph that owns its build is `build.gsi`; the
-compiler was taught to accept `.gsi` first (cut 0, proved).
+compiler accepted `.gsi` first (cut 0), the trees were swept (cut 1), and the tool's own names are
+GSI (cut 2, landed 2026-12-28): `gsi` binary, `gsi-out/`, `.gsi-cache/`, `std.Gsi`, `GSI_*`
+environment variables.
 
-**Deferred on purpose, and bound to one cut:** the *tool's* names — the `kig` binary, `kig-out/`,
-`.kig-cache/`, `std.Kig`, `KIG_*` environment variables. A tree of `.gsi` files is worthless until
-the tool accepts them, so the tool learned the mark before it was renamed; its own renaming is the one
-cut that needs seed recovery, because it is the only cut that could leave the fleet with no compiler.
-
-Read this page, and the manual, as the vocabulary that cut is leaving with. Where the tool still
-answers to the old name, the manual says so once, in `docs/GSI/README.md` under *Honest state* — and nowhere else.
+**Still being swept:** prose and `build.gsi` guards in the fleet that still carry the old spelling.
+The old names survive only as compatibility inside the migration code (a project that predates the
+rename still builds), never as a second vocabulary. Where the tool answers to an old name, the manual
+says so once, in `docs/GSI/README.md` under *Honest state* — and nowhere else.
 
 ## Where this goes next
 

@@ -302,11 +302,11 @@ set(ZIG_STAGE2_SOURCES
     lib/std/sort.zig
     lib/std/start.zig
     lib/std/static_string_map.zig
-    lib/std/std.zig
+    lib/std/std.gsi
     lib/std/time.zig
     lib/std/treap.zig
     lib/std/unicode.zig
-    lib/std/Kig.zig
+    lib/std/Gsi.zig
     lib/std/zig/Ast.zig
     lib/std/zig/Ast/Render.zig
     lib/std/zig/AstGen.zig

@@ -7,14 +7,14 @@ what came back. Nothing here is aspirational.
 
 There is exactly one compiler, and it is not the `zig` on your PATH:
 
-    ~/dev/AIG/aig/kig-out/bin/kig version
+    ~/dev/GSI/gsi/gsi-out/bin/gsi version
     # 0.17.1-dev.34+939515b9d
 
 On this machine `/usr/local/bin/zig` is 0.17.0 and is NOT ours. `zig` moving under the fleet is how a
 three-day outage happened (W21-CAIRO: `std.posix.getenv` and `@cImport` vanished from a dev tree and
-nothing said so). So: kig, or nothing.
+nothing said so). So: `gsi`, or nothing.
 
-If `kig-out/bin/kig` is missing, it is built once from the seed and then never again in a hurry — see
+If `gsi-out/bin/gsi` is missing, it is built once from the seed and then never again in a hurry — see
 `BUILD.md` §"Building the compiler" and `TRAPS.md` §"LLVM".
 
 ## 1. A project is two files
@@ -30,7 +30,7 @@ If `kig-out/bin/kig` is missing, it is built once from the seed and then never a
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    if (!@hasDecl(std, "k")) @panic("build refused: not Kig");
+    if (!@hasDecl(std, "k")) @panic("build refused: not GSI (see docs/law/GSI.md)");
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
@@ -61,24 +61,24 @@ pub fn main() void {
 
 Two things to notice, because they are the language:
 
-1. line 5 of `build.gsi` is a **panic, not a comment** — `if (!@hasDecl(std, "k")) @panic(...)`. Kig
-   carries `std.k`; upstream Zig does not, so "no k" is a reliable "this is not Kig". A build that
+1. line 5 of `build.gsi` is a **panic, not a comment** — `if (!@hasDecl(std, "k")) @panic(...)`. GSI
+   carries `std.k`; upstream Zig does not, so "no k" is a reliable "this is not GSI". A build that
    cannot be reproduced must not be produced.
 2. the source is `src/main.gsi` and the body is plain Zig. The mark is the only new thing.
 
 ## 2. Build it
 
     cd hello
-    ~/dev/AIG/aig/kig-out/bin/kig build -Doptimize=ReleaseSafe
-    # rc 0, artefact at kig-out/bin/hello
+    ~/dev/GSI/gsi/gsi-out/bin/gsi build -Doptimize=ReleaseSafe
+    # rc 0, artefact at gsi-out/bin/hello
 
-    ~/dev/AIG/aig/kig-out/bin/kig build run
+    ~/dev/GSI/gsi/gsi-out/bin/gsi build run
     # GSI! hello from a .gsi file
 
-    ./kig-out/bin/hello
+    ./gsi-out/bin/hello
     # GSI! hello from a .gsi file
 
-`-Doptimize=ReleaseSafe` is not optional for anything deployed: a bare `kig build` is Debug, which is
+`-Doptimize=ReleaseSafe` is not optional for anything deployed: a bare `gsi build` is Debug, which is
 bigger, slower and has different failure modes. Everything the house ships is ReleaseSafe.
 
 ## 3. Watch both walls stop the wrong compiler
@@ -91,8 +91,8 @@ Run the `zig` on PATH in your GSI tree:
 That is wall one: upstream does not know the word `build.gsi`. Now fool it:
 
     cp build.gsi build.zig && /usr/local/bin/zig build
-    # panic: build refused: not Kig
-    #   build.zig:5:30: if (!@hasDecl(std, "k")) @panic("build refused: not Kig");
+    # panic: build refused: not GSI (see docs/law/GSI.md)
+    #   build.zig:5:30: if (!@hasDecl(std, "k")) @panic("build refused: not GSI (see docs/law/GSI.md)");
 
 Wall two: the script itself refuses. Both were run tonight; both printed exactly that.
 
@@ -108,7 +108,7 @@ Wall two: the script itself refuses. Both were run tonight; both printed exactly
 When something a Zig program should have is "missing", check which compiler you used before you
 rewrite code:
 
-    which kig; ~/dev/AIG/aig/kig-out/bin/kig version
+    which gsi; ~/dev/GSI/gsi/gsi-out/bin/gsi version
 
 A missing std API is a TOOLCHAIN event in this house, not a code problem. That single check is written
 in the law because it has cost real days.

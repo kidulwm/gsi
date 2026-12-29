@@ -8,9 +8,9 @@ trap you cannot recognise is not advice, it is folklore.
 **Symptom:** `error: no build.zig file found` in a tree full of `.gsi` files. Or: a `std` API "does not
 exist" that plainly does.
 
-**Cause:** you ran `zig` from PATH (0.17.0, not ours) instead of `~/dev/AIG/aig/kig-out/bin/kig`.
+**Cause:** you ran `zig` from PATH (0.17.0, not ours) instead of `~/dev/GSI/gsi/gsi-out/bin/gsi`.
 
-**Fix:** `which kig; ~/dev/AIG/aig/kig-out/bin/kig version` → `0.17.1-dev.34+939515b9d`. A missing std
+**Fix:** `which gsi; ~/dev/GSI/gsi/gsi-out/bin/gsi version` → `0.17.1-dev.34+939515b9d`. A missing std
 API in this house is a TOOLCHAIN event, not a code problem. Do not rewrite code to satisfy the wrong
 compiler.
 
@@ -25,7 +25,7 @@ built until the compiler is rebuilt with LLVM.
 **Probe — separate toolchain from code with one line:**
 
     printf 'int f(void){return 7;}\n' > /tmp/t.c
-    ~/dev/AIG/aig/kig-out/bin/kig build-obj /tmp/t.c -OReleaseSafe   # "aro does not support..." => COMPILER
+    ~/dev/GSI/gsi/gsi-out/bin/gsi build-obj /tmp/t.c -OReleaseSafe   # "aro does not support..." => COMPILER
     /usr/local/bin/zig build-obj /tmp/t.c -OReleaseSafe              # ~2 KB object          => code is fine
 
 **Fix:** rebuild with the seed and `-Denable-llvm` (`BUILD.md` §"Building the compiler"), keep the old
@@ -51,10 +51,10 @@ reports `/lib/zig` and a different version string.
 **Symptom:** a commit with hundreds of cache files, absolute paths, and a publish gate going red on a
 tree that looked clean.
 
-**Cause:** `.kig-cache/` (or `.gsi-cache/`, `zig-pkg/`) was not ignored. This has bitten twice in one
+**Cause:** `.gsi-cache/` (or `zig-pkg/`) was not ignored. This has bitten twice in one
 session in two different repos.
 
-**Fix:** gitignore `.kig-cache/`, `.gsi-cache/`, `kig-out/`, `gsi-out/`, `zig-out/`, `zig-pkg/`, and
+**Fix:** gitignore `.gsi-cache/`, `gsi-out/`, `zig-out/`, `zig-pkg/`, and
 check `git ls-files | grep -c cache` before every commit. Build, then add, then count.
 
 ## 5. A `build.gsi` in a vendored directory is a phantom project root
@@ -95,7 +95,7 @@ path length.
 
 **Symptom:** the deployed binary is 35–39 MB and "works".
 
-**Cause:** a bare `kig build` is Debug. Everything shipped is `-Doptimize=ReleaseSafe`.
+**Cause:** a bare `gsi build` is Debug. Everything shipped is `-Doptimize=ReleaseSafe`.
 
 **Verify on the target, not from memory:**
 `sudo readelf -S $KSD/usr/local/bin/<name> | grep -c '\.debug_'` → 0 for a stripped ReleaseSafe.

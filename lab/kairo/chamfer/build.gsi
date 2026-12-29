@@ -1,7 +1,7 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    if (!@hasDecl(std, "k")) @panic("build refused: not Kig (see docs/law/toolchain.md)");
+    if (!@hasDecl(std, "k")) @panic("build refused: not GSI (see docs/law/GSI.md)");
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.option(std.builtin.Optimize, "Optimize", "Optimization mode") orelse .fast;

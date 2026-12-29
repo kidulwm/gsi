@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! k.raster — the house rasteriser's flat path, part of GSI (the Kig std `k` namespace).
+//! k.raster — the house rasteriser's flat path, part of GSI (the GSI std `k` namespace).
 //!
 //! Solid axis-aligned fills (OVER), the full-surface clear and the clip-limited clear (SOURCE),
 //! with no drawing library behind them.

@@ -7,9 +7,9 @@ this file; read §"The four differences" and skip the rest.
 
 1. **The extension.** Our sources are `*.gsi`. The build graph is `build.gsi`.
 2. **`std.k`.** The compiler carries a `k/` namespace (`std.k.fs`, `std.k.img`, …) for what the house
-   ships, and its presence is how a build script knows it is being run by Kig at all.
+   ships, and its presence is how a build script knows it is being run by GSI at all.
 3. **The guard line** in every `build.gsi` (see `BUILD.md`).
-4. **One compiler.** `~/dev/AIG/aig/kig-out/bin/kig`. Never `zig` from PATH.
+4. **One compiler.** `~/dev/GSI/gsi/gsi-out/bin/gsi`. Never `zig` from PATH.
 
 Everything else — types, comptime, error unions, `defer`, `errdefer`, allocators, `@import`, `@cImport`
 — behaves as Zig does, because it is Zig.
@@ -86,7 +86,7 @@ const step = b.step("test", "run the unit tests");
 step.dependOn(&b.addRunArtifact(t).step);
 ```
 
-    kig build test        # silent and rc 0 on success
+    gsi build test        # silent and rc 0 on success
 
 A house rule from the same law that named the language: a change that is not proved is not made. The
 repo's own `test` step is the proof, and it must be run in the same commit window as the change.

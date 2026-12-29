@@ -9,7 +9,7 @@ const Cache = std.Build.Cache;
 
 fn usage(io: Io) noreturn {
     Io.File.stdout().writeStreamingAll(io,
-        \\Usage: kig std [options]
+        \\Usage: gsi std [options]
         \\
         \\Options:
         \\  -h, --help                Print this help and exit

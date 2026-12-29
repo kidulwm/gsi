@@ -8,16 +8,19 @@ survives in a filename is a leftover to be cut, not a second thing.
     GSI            the language. Zig's grammar and std, with the house's name and `std.k`.
                    "God Speed Indeed" — said to each other in every session, not an acronym for
                    strangers. Files are `*.gsi`; the build graph is `build.gsi`.
-    kig            the compiler: a fork of Zig, pinned. Today's binary is `kig` even though the
-                   language is GSI — the tool's own renaming is cut 2 (see WHY.md).
+    gsi            the compiler: a fork of Zig, pinned. The binary is `gsi`, it installs to
+                   `gsi-out/`, and the std is `std.Gsi` — one name for language, toolchain and
+                   manual (law: docs/law/GSI.md).
     seed           the official Zig binary used to build the compiler. Only a seed with LLVM
                    compiled in can build the one we ship.
-    std.k          the compiler's house namespace (`std.k.fs`, `std.k.img`). Its presence is how a
-                   build script knows it is running under Kig.
+    std.k          the house namespace beside the std (`std.k.fs`, `std.k.img`). Its presence is
+                   how a build script knows it is running under GSI.
     one mark       the naming law: one extension for everything we write, no tiers, no per-file
                    judgement.
     cut 0 / 1 / 2  the rename order: the compiler accepts `.gsi` (0), the trees are swept (1), the
-                   tool's own names change (2 — deferred, and rehearsed with seed recovery).
+                   tool's own names become GSI (2 — landed 2026-12-28: `gsi` binary, `gsi-out/`,
+                   `.gsi-cache/`, `std.Gsi`, `GSI_*`; the old spellings are read only by the
+                   migration code).
 
 ## The system
 

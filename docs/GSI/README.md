@@ -12,12 +12,12 @@ is the key** — bare, no flags; the house build is `safe`, checks on.
 
 ## Sixty seconds, from cold
 
-    ls ~/dev/AIG/aig/kig-out/bin/kig            # the compiler. pinned. ours.
-    ~/dev/AIG/aig/kig-out/bin/kig version       # 0.17.1-dev.34+939515b9d (2026-12-26)
+    ls ~/dev/GSI/gsi/gsi-out/bin/gsi            # the compiler. pinned. ours.
+    ~/dev/GSI/gsi/gsi-out/bin/gsi version       # 0.17.1-dev.47+9e1baccb5
 
     mkdir hello && cd hello && mkdir src
     # build.gsi and src/main.gsi exactly as in START-HERE.md
-    ~/dev/AIG/aig/kig-out/bin/kig build run     # GSI! hello from a .gsi file
+    ~/dev/GSI/gsi/gsi-out/bin/gsi build run     # GSI! hello from a .gsi file
 
 Run that with the `zig` that is on PATH instead and it refuses twice: once because upstream cannot see
 a `build.gsi` at all, and once — if you rename the file to fool it — because the build script's own
@@ -40,31 +40,30 @@ first line stops it. That is the whole design in one paragraph: the base cannot 
 | the ruling itself, in the owner's words      | `kidulgames/docs/law/GSI.md`                    |
 
 The law is two files, both real: `kidulgames/docs/law/GSI.md` (one name — GSI; the manual is ours; Zig
-named as the ancestor) and `kidulgames/docs/law/KIG.md` §1 (one compiler, pinned). This folder is the front door to them, kept
+named as the ancestor) and `kidulgames/docs/law/KIG.md` (kept as provenance; its operative rulings are
+carried forward by reference). This folder is the front door to them, kept
 short on purpose — a front door that takes an hour is a wall.
 
 ---
 
 ## The three words you must not confuse
 
-    GSI   the language. What a person writes, and what this folder is about.
-    kig   the compiler. Still wears the old name (see "Honest state" below).
+    GSI   the language, its compiler and its manual. One name (law: GSI.md §1).
+    gsi   the command. `gsi build` on a `build.gsi` tree; artefacts land in `gsi-out/`.
     ksm   the compositor. The house's desktop. Not a language and not a compiler.
 
 ---
 
-## Honest state, 2026-12-26
+## Honest state, 2026-12-28
 
-**Done, in the trees:** every house source is `.gsi` (176 files finished tonight across nine trees that
-the first sweep missed, 531 references rewritten), every house build graph that owns its build is
-`build.gsi`, and every touched tree was rebuilt `ReleaseSafe` from the renamed sources.
+**Done, in the trees:** every house source is `.gsi`; every house build graph that owns its build is
+`build.gsi`; the compiler's own vocabulary is GSI (cut 2, landed 2026-12-28: `gsi` binary, `gsi-out/`,
+`.gsi-cache/`, `std.Gsi`, `GSI_*`), proved on this tree with `gsi build --prefix gsi-out` and a fresh
+`gsi init` + `gsi build` in a scratch tree.
 
-**Deferred on purpose, and bound to one cut:** the *tool's* names — the `kig` binary, `kig-out`,
-`.kig-cache`, `std.Kig`, `KIG_*` environment variables. A tree of `.gsi` files is worthless until the
-tool accepts them, so the tool was taught to accept `.gsi` FIRST (cut 0, done and proved), and the
-tool's own renaming is cut 2, which must be rehearsed with seed recovery because it is the only cut
-that can leave the fleet with no compiler. Until it runs, artefacts still land in `kig-out/bin`,
-including the ones built from `.gsi` sources. That is not drift; it is the cut order in the law.
+**Still being swept:** the old spelling survives only in migration code and in prose that has not been
+re-read yet (the law's docs pass, page by page, §6.4; the fleet's `build.gsi` guards still carry the old
+panic wording). It is a sweep in progress, not a second name.
 
 **Not ours, not touched:** vendored upstream stays `*.zig` byte-identical. `ktty` IS written in GSI —
 704 `.gsi` sources — and what remains `.zig` inside it (498 files) is all vendored packages under

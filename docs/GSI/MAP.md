@@ -38,9 +38,9 @@ there answers "Cannot find repository", and that is the map working, not a fault
 
 ## The compiler
 
-`AIG/aig` is the compiler's tree (a Zig fork, pinned). It is not in the table above because it carries
-upstream's history and its own `build.zig`; our delta lives in `patches/`. The artefact is
-`AIG/aig/kig-out/bin/kig`.
+`~/dev/GSI/gsi` is the compiler's tree (a Zig fork, pinned). It is not in the table above because it
+carries upstream's history; our delta lives in `patches/`. The artefact is `gsi-out/bin/gsi`, and the
+shipped std is `gsi-out/lib/gsi/std/` (`std.gsi`, `Gsi.zig`, and the `k` namespace beside them).
 
 ## Where to look for the authoritative map
 

@@ -58,10 +58,10 @@ worked on 2026-12-26:
 
     sudo mount -o remount,rw LABEL=KSD-root $KSD        # name the LABEL or the guard refuses
     sudo cp -a $KSD/usr/local/bin/<name> $KSD/var/archive/usr-local-bin-<date>/   # rollback
-    sudo cp <build>/kig-out/bin/<name> $KSD/usr/local/bin/<name>
+    sudo cp <build>/gsi-out/bin/<name> $KSD/usr/local/bin/<name>
     sudo chown root:root ... && sudo chmod 0755 ...
     sync
-    sha256sum $KSD/usr/local/bin/<name> <build>/kig-out/bin/<name>   # must be equal
+    sha256sum $KSD/usr/local/bin/<name> <build>/gsi-out/bin/<name>   # must be equal
     sudo mount -o remount,ro LABEL=KSD-root $KSD
 
 Two traps that cost time:
@@ -76,7 +76,7 @@ Verify the profile and the hash, then say "deployed" — not before.
 
 ## The checklist before anything ships
 
-1. `kig build -Doptimize=ReleaseSafe` green, and the `test` step green.
+1. `gsi build -Doptimize=ReleaseSafe` green, and the `test` step green.
 2. No `.kig-cache`/`.gsi-cache` in the commit (`git ls-files | grep -c cache`).
 3. `// SPDX-License-Identifier:` header, correct licence for the surface (GPLv3 local, AGPLv3 networked).
 4. README as a front page: what it is in five words, **why it exists**, how to build/run/configure, where

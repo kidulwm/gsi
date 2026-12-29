@@ -2,7 +2,8 @@
 
 Written to be useful to a person or a model that has to make a decision in this language later, and
 needs to know **why it is shaped this way** before changing it. The authority is
-`kidulgames/docs/law/KIG.md`; this is the reasoning that law records, compressed.
+`kidulgames/docs/law/GSI.md` (and the operative rulings of `KIG.md` it carries forward); this is the
+reasoning that law records, compressed.
 
 ## We did not invent a language. We named one and pinned it.
 
@@ -53,25 +54,22 @@ costs a rename and then nothing at all.
 Every `build.gsi` opens with
 
 ```zig
-if (!@hasDecl(std, "k")) @panic("build refused: not Kig");
+if (!@hasDecl(std, "k")) @panic("build refused: not GSI (see docs/law/GSI.md)");
 ```
 
-Because a comment cannot stop a wrong compiler and a panic can. Kig carries `std.k`, upstream does not,
-so "no k" is a reliable "this is not Kig". Verified in both directions, and again on 2026-12-26 with the
+Because a comment cannot stop a wrong compiler and a panic can. GSI carries `std.k`, upstream does not,
+so "no k" is a reliable "this is not GSI". Verified in both directions, and again on 2026-12-26 with the
 hello-world in `START-HERE.md`: upstream cannot see the file, and refuses out loud if you rename it to
 sneak past the first wall.
 
-## Why the tool still says `kig` while the files say `.gsi`
+## Cut 2 landed: the tool's own names are GSI now
 
-Because of cut order. A tree of `.gsi` files is worthless until the tool accepts `.gsi`, so cut 0 taught
-the compiler the extension (additive: `.zig`, `.kig`, `.aig` keep working), cut 1 swept the trees, and
-cut 2 renames the tool's own words — `gsi` binary, `gsi-out`, `.gsi-cache`, `std.Gsi`, `GSI_*`. Cut 2 is
-the only cut that can leave the fleet with no compiler, so it waits for a night of its own with seed
-recovery rehearsed. Until then `kig build` builds `.gsi` files and everything lands in `kig-out/bin`.
-
-If you are the one holding cut 2: rehearse the seed recovery BEFORE you rename the binary you depend on.
-The law says so, and the reason is plain — the tool is the one thing you cannot rebuild with something
-else.
+`gsi` binary, `gsi-out/`, `.gsi-cache/`, `std.Gsi`, `GSI_*` environment variables — landed 2026-12-28
+(commit 8d02509c8f). The tool learned the mark first (cut 0), the trees were swept (cut 1), then the
+tool's own vocabulary changed (cut 2) with the seed recovery rehearsed beforehand, because the
+compiler is the one thing you cannot rebuild with something else. The old spellings (`kig`, `kig-out`,
+`.kig-cache`, `std.Kig`, `KIG_*`) survive ONLY as compatibility inside the migration code: a project
+that predates the rename still builds and its warm cache is renamed, not discarded.
 
 ## What this is for, in the owner's words
 

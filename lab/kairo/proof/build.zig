@@ -1,8 +1,8 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    // THE KIG LAW, even in the lab: one compiler, ours, pinned.
-    if (!@hasDecl(std, "k")) @panic("build refused: not Kig (see docs/law/toolchain.md)");
+    // THE GSI LAW, even in the lab: one compiler, ours, pinned.
+    if (!@hasDecl(std, "k")) @panic("build refused: not GSI (see docs/law/GSI.md)");
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.option(std.builtin.Optimize, "optimize", "Optimization mode") orelse .fast;
