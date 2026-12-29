@@ -13,7 +13,7 @@
 //! [1] https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
 //! [2] https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-208.pdf
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const builtin = @import("builtin");
 const mem = std.mem;
 const math = std.math;

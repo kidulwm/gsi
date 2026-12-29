@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const utf8Encode = std.unicode.utf8Encode;
 const Writer = std.Io.Writer;

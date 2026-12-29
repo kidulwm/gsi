@@ -2934,7 +2934,7 @@ const signal_ucontext_t = switch (native_os) {
     else => void,
 };
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const root = @import("root");
 const builtin = @import("builtin");
 const native_arch = @import("builtin").target.cpu.arch;

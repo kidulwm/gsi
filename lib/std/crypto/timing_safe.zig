@@ -1,7 +1,7 @@
 //! Please see this accepted proposal for the long-term plans regarding
 //! constant-time operations in Zig: https://github.com/ziglang/zig/issues/1776
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const Endian = std.builtin.Endian;
 const Order = std.math.Order;

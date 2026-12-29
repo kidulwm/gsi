@@ -2046,7 +2046,7 @@ pub fn create(gpa: Allocator, arena: Allocator, io: Io, diag: *CreateDiagnostic,
             const std_mod = options.std_mod orelse Module.create(arena, .{
                 .paths = .{
                     .root = try .fromRoot(arena, options.dirs, .zig_lib, "std"),
-                    .root_src_path = "std.zig",
+                    .root_src_path = "std.gsi",
                 },
                 .fully_qualified_name = "std",
                 .cc_argv = &.{},
@@ -4782,7 +4782,8 @@ fn docsCopyModule(
             .file => {
                 if (!std.mem.endsWith(u8, entry.basename, ".zig") and
                     !std.mem.endsWith(u8, entry.basename, ".kig") and
-                    !std.mem.endsWith(u8, entry.basename, ".aig")) continue;
+                    !std.mem.endsWith(u8, entry.basename, ".aig") and
+                    !std.mem.endsWith(u8, entry.basename, ".gsi")) continue;
                 if (std.mem.eql(u8, entry.basename, "test.zig")) continue;
                 if (std.mem.endsWith(u8, entry.basename, "_test.zig")) continue;
             },
@@ -5055,8 +5056,8 @@ pub fn translateC(
     var argv = std.array_list.Managed([]const u8).init(arena);
     {
         const target = &owner_mod.resolved_target.result;
-        const zig_lib = try arena.print("--zig-lib={f}", .{comp.dirs.zig_lib});
-        try argv.appendSlice(&.{ "--zig-integration", zig_lib, "--", "-x", "c" });
+        const zig_lib = try arena.print("--gsi-lib={f}", .{comp.dirs.zig_lib});
+        try argv.appendSlice(&.{ "--gsi-integration", zig_lib, "--", "-x", "c" });
 
         const resource_path = try comp.dirs.zig_lib.join(arena, &.{ "compiler", "aro", "include" });
         try argv.appendSlice(&.{ "-isystem", resource_path });
@@ -6023,7 +6024,7 @@ fn updateWin32Resource(comp: *Compilation, win32_resource: *Win32Resource, win32
             try argv.appendSlice(&.{
                 self_exe_path,
                 "rc",
-                "--zig-integration",
+                "--gsi-integration",
                 "/:target",
                 @tagName(comp.getTarget().cpu.arch),
                 "/:no-preprocess",
@@ -6089,7 +6090,7 @@ fn updateWin32Resource(comp: *Compilation, win32_resource: *Win32Resource, win32
         try argv.appendSlice(&.{
             self_exe_path,
             "rc",
-            "--zig-integration",
+            "--gsi-integration",
             "/:target",
             @tagName(comp.getTarget().cpu.arch),
             "/:depfile",
@@ -7183,9 +7184,12 @@ pub fn classifyFileExt(filename: []const u8) FileExt {
         return .assembly_with_cpp;
     } else if (mem.endsWith(u8, filename, ".zig")) {
         return .zig;
-    } else if (mem.endsWith(u8, filename, ".kig") or mem.endsWith(u8, filename, ".aig")) {
-        // AIg: our own sources carry the fork's extension. The language, the grammar and the codegen
+    } else if (mem.endsWith(u8, filename, ".kig") or mem.endsWith(u8, filename, ".aig") or
+        mem.endsWith(u8, filename, ".gsi"))
+    {
+        // GSI: our own sources carry the house's extension. The language, the grammar and the codegen
         // are Zig's; only the name on the file changes, so the frontend treats it as a Zig source.
+        // .kig and .aig stay accepted so a tree swept under an older name still builds.
         return .zig;
     } else if (hasStaticLibraryExt(filename)) {
         return .static_library;

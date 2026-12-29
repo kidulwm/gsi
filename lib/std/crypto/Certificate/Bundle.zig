@@ -7,7 +7,7 @@
 const Bundle = @This();
 const builtin = @import("builtin");
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const Dir = std.Io.Dir;
 const assert = std.debug.assert;

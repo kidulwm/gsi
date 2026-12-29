@@ -1,7 +1,7 @@
 //! The more reusable pieces of the build system's pkg-config integration logic.
 const PkgConfig = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const mem = std.mem;
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
@@ -88,7 +88,7 @@ pub fn find(pc: *const PkgConfig, lib_name: []const u8) ?usize {
 }
 
 pub fn exe(environ_map: *const std.process.Environ.Map) []const u8 {
-    return std.zig.EnvVar.PKG_CONFIG.get(environ_map) orelse "pkg-config";
+    return std.Gsi.EnvVar.PKG_CONFIG.get(environ_map) orelse "pkg-config";
 }
 
 pub const Parsed = struct {

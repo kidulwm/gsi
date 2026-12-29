@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const valgrind = std.valgrind;
 
 pub const ClientRequest = enum(usize) {

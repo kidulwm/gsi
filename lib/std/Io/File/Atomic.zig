@@ -1,6 +1,6 @@
 const Atomic = @This();
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const File = std.Io.File;
 const Dir = std.Io.Dir;

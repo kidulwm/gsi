@@ -1,4 +1,4 @@
-const std = @import("../../../std.zig");
+const std = @import("../../../std.gsi");
 const mem = std.mem;
 const uefi = std.os.uefi;
 const Allocator = mem.Allocator;

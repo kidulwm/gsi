@@ -1,7 +1,7 @@
 const NativePaths = @This();
 const builtin = @import("builtin");
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const process = std.process;
@@ -23,7 +23,7 @@ pub fn detect(
     var self: NativePaths = .{ .arena = arena };
     var is_nix = false;
 
-    if (std.zig.EnvVar.NIX_CFLAGS_COMPILE.get(environ_map)) |nix_cflags_compile| {
+    if (std.Gsi.EnvVar.NIX_CFLAGS_COMPILE.get(environ_map)) |nix_cflags_compile| {
         is_nix = true;
         var it = mem.tokenizeScalar(u8, nix_cflags_compile, ' ');
         while (true) {
@@ -50,7 +50,7 @@ pub fn detect(
         }
     }
 
-    if (std.zig.EnvVar.NIX_LDFLAGS.get(environ_map)) |nix_ldflags| {
+    if (std.Gsi.EnvVar.NIX_LDFLAGS.get(environ_map)) |nix_ldflags| {
         is_nix = true;
         var it = mem.tokenizeScalar(u8, nix_ldflags, ' ');
         while (true) {
@@ -79,7 +79,7 @@ pub fn detect(
         }
     }
 
-    if (std.zig.EnvVar.NIX_CFLAGS_LINK.get(environ_map)) |nix_cflags_link| {
+    if (std.Gsi.EnvVar.NIX_CFLAGS_LINK.get(environ_map)) |nix_cflags_link| {
         is_nix = true;
         var it = mem.tokenizeScalar(u8, nix_cflags_link, ' ');
         while (true) {
@@ -114,15 +114,15 @@ pub fn detect(
 
     // TODO: consider also adding macports paths
     if (builtin.target.os.tag.isDarwin()) {
-        if (std.zig.system.darwin.isSdkInstalled(arena, io)) sdk: {
-            const sdk = std.zig.system.darwin.getSdk(arena, io, native_target) orelse break :sdk;
+        if (std.Gsi.system.darwin.isSdkInstalled(arena, io)) sdk: {
+            const sdk = std.Gsi.system.darwin.getSdk(arena, io, native_target) orelse break :sdk;
             try self.addLibDir(try std.fs.path.join(arena, &.{ sdk, "usr/lib" }));
             try self.addFrameworkDir(try std.fs.path.join(arena, &.{ sdk, "System/Library/Frameworks" }));
             try self.addIncludeDir(try std.fs.path.join(arena, &.{ sdk, "usr/include" }));
         }
 
         // Check for homebrew paths
-        if (std.zig.EnvVar.HOMEBREW_PREFIX.get(environ_map)) |prefix| {
+        if (std.Gsi.EnvVar.HOMEBREW_PREFIX.get(environ_map)) |prefix| {
             try self.addLibDir(try std.fs.path.join(arena, &.{ prefix, "/lib" }));
             try self.addIncludeDir(try std.fs.path.join(arena, &.{ prefix, "/include" }));
         }
@@ -149,7 +149,7 @@ pub fn detect(
     }
 
     if (builtin.os.tag != .windows and builtin.os.tag != .wasi) {
-        const triple = try std.zig.target.linuxTriple(arena, native_target);
+        const triple = try std.Gsi.target.linuxTriple(arena, native_target);
 
         const qual = native_target.ptrBitWidth();
 
@@ -178,21 +178,21 @@ pub fn detect(
 
         // Distros like guix don't use FHS, so they rely on environment
         // variables to search for headers and libraries.
-        if (std.zig.EnvVar.C_INCLUDE_PATH.get(environ_map)) |c_include_path| {
+        if (std.Gsi.EnvVar.C_INCLUDE_PATH.get(environ_map)) |c_include_path| {
             var it = mem.tokenizeScalar(u8, c_include_path, ':');
             while (it.next()) |dir| {
                 try self.addIncludeDir(dir);
             }
         }
 
-        if (std.zig.EnvVar.CPLUS_INCLUDE_PATH.get(environ_map)) |cplus_include_path| {
+        if (std.Gsi.EnvVar.CPLUS_INCLUDE_PATH.get(environ_map)) |cplus_include_path| {
             var it = mem.tokenizeScalar(u8, cplus_include_path, ':');
             while (it.next()) |dir| {
                 try self.addIncludeDir(dir);
             }
         }
 
-        if (std.zig.EnvVar.LIBRARY_PATH.get(environ_map)) |library_path| {
+        if (std.Gsi.EnvVar.LIBRARY_PATH.get(environ_map)) |library_path| {
             var it = mem.tokenizeScalar(u8, library_path, ':');
             while (it.next()) |dir| {
                 try self.addLibDir(dir);

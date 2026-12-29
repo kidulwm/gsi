@@ -1,6 +1,6 @@
 //! File System.
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 
 /// Deprecated, use `std.Io.Dir.path`.
 pub const path = @import("fs/path.zig");

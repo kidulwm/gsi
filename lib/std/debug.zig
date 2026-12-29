@@ -1,4 +1,4 @@
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Io = std.Io;
 const Writer = std.Io.Writer;
 const math = std.math;
@@ -1377,7 +1377,7 @@ test printLineFromFile {
     var test_dir = testing.tmpDir(.{});
     defer test_dir.cleanup();
     // Relies on testing.tmpDir internals which is not ideal, but SourceLocation requires paths.
-    const test_dir_path = try join(gpa, &.{ ".zig-cache", "tmp", test_dir.sub_path[0..] });
+    const test_dir_path = try join(gpa, &.{ ".kig-cache", "tmp", test_dir.sub_path[0..] });
     defer gpa.free(test_dir_path);
 
     // Cases

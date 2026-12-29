@@ -1,6 +1,6 @@
 const builtin = @import("builtin");
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const assert = std.debug.assert;
 const linux = std.os.linux;
 const mem = std.mem;

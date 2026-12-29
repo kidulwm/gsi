@@ -1,6 +1,6 @@
 const Directory = @This();
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const fs = std.fs;
 const assert = std.debug.assert;

@@ -1,5 +1,5 @@
 const Decompress = @This();
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 const Crc32 = std.hash.crc.@"CRC-32/ISO-HDLC";

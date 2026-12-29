@@ -8,7 +8,7 @@ const Client = @This();
 
 const builtin = @import("builtin");
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const testing = std.testing;
 const http = std.http;

@@ -1,7 +1,7 @@
 //! Types and values provided by the Zig language.
 
 const builtin = @import("builtin");
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const root = @import("root");
 
 pub const assembly = @import("lang/assembly.zig");

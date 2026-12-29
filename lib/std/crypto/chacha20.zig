@@ -1,6 +1,6 @@
 // Based on public domain Supercop by Daniel J. Bernstein
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const builtin = @import("builtin");
 const crypto = std.crypto;
 const math = std.math;

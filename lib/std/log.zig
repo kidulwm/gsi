@@ -24,7 +24,7 @@
 //! debug: this is a debugging message
 //! ```
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const builtin = @import("builtin");
 
 pub const Level = enum {

@@ -3,7 +3,7 @@ const Writer = @This();
 const builtin = @import("builtin");
 const native_endian = builtin.target.cpu.arch.endian();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const Limit = std.Io.Limit;
 const File = std.Io.File;
@@ -1313,7 +1313,7 @@ pub fn printValue(
                 'f' => {
                     try w.writeByte('"');
                     var buffer: [64]u8 = undefined;
-                    var escaping_writer: std.zig.StringEscapeWriter = .init(w, &buffer);
+                    var escaping_writer: std.Gsi.StringEscapeWriter = .init(w, &buffer);
                     try value.format(&escaping_writer.writer);
                     try escaping_writer.writer.flush();
                     try w.writeByte('"');
@@ -1570,7 +1570,7 @@ fn printEnumNonexhaustive(w: *Writer, value: anytype) Error!void {
 /// literal rules, then a double quote.
 pub fn printStringEscaped(w: *Writer, bytes: []const u8) Error!void {
     try w.writeByte('"');
-    try std.zig.stringEscape(bytes, w);
+    try std.Gsi.stringEscape(bytes, w);
     try w.writeByte('"');
 }
 
@@ -2235,7 +2235,7 @@ test "{q} format string" {
 
 test "{qf} format string" {
     const data: []const u8 = "😎";
-    try testing.expectFmt("hello \"@\\\"😎\\\"\" world", "hello {qf} world", .{std.zig.fmtId(data)});
+    try testing.expectFmt("hello \"@\\\"😎\\\"\" world", "hello {qf} world", .{std.Gsi.fmtId(data)});
 }
 
 fn testPrintIntCase(expected: []const u8, value: anytype, base: u8, case: std.fmt.Case, options: std.fmt.Options) !void {

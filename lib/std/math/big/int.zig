@@ -1,4 +1,4 @@
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const builtin = @import("builtin");
 const math = std.math;
 const Limb = std.math.big.Limb;

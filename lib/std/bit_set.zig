@@ -29,7 +29,7 @@
 //! DynamicManaged:
 //!   A variant of Dynamic which stores an allocator, using it when needed.
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const builtin = @import("builtin");

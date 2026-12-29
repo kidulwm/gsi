@@ -1,4 +1,4 @@
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;
 const Order = std.math.Order;

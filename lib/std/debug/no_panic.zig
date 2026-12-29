@@ -3,7 +3,7 @@
 //!
 //! For a functional alternative, see `std.debug.FullPanic`.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 
 pub fn call(_: []const u8, _: ?usize) noreturn {
     @branchHint(.cold);

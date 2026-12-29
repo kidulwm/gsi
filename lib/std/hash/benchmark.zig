@@ -1,4 +1,4 @@
-// zig run -O ReleaseFast --zig-lib-dir ../.. benchmark.zig
+// zig run -O ReleaseFast --gsi-lib-dir ../.. benchmark.zig
 const builtin = @import("builtin");
 
 const std = @import("std");

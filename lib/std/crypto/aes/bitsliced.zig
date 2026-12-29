@@ -1,7 +1,7 @@
 //! Bitsliced AES round function, for targets without hardware AES support.
 //! It has no data-dependent memory access, so it is constant time.
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const builtin = @import("builtin");
 const mem = std.mem;
 

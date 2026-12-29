@@ -28,7 +28,7 @@
 // externally. This is also assumed by all other thread-safe allocators that reuse memory as
 // otherwise there would be data races on reuse of allocated memory.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const mem = std.mem;
 const Alignment = mem.Alignment;

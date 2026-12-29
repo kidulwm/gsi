@@ -943,7 +943,7 @@ fn dumpArgvInit(self: *Elf, arena: Allocator) !void {
 
     const argv = &self.dump_argv_list;
 
-    try argv.append(gpa, "zig");
+    try argv.append(gpa, "gsi");
 
     if (self.base.isStaticLib()) {
         try argv.append(gpa, "ar");

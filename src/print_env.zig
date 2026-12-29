@@ -25,7 +25,7 @@ pub fn cmdEnv(
     var serializer: std.zon.Serializer = .{ .writer = out };
     var root = try serializer.beginStruct(.{});
 
-    try root.field("zig_exe", self_exe_path, .{});
+    try root.field("gsi_exe", self_exe_path, .{});
     try root.field("lib_dir", zig_lib_dir, .{});
     try root.field("std_dir", zig_std_dir, .{});
     try root.field("global_cache_dir", global_cache_dir, .{});

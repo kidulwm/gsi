@@ -1,5 +1,5 @@
 const builtin = @import("builtin");
-const std = @import("std.zig");
+const std = @import("std.gsi");
 
 pub const position_in = @extern(*addrspace(.input) @Vector(4, f32), .{ .name = "position" });
 pub const position_out = @extern(*addrspace(.output) @Vector(4, f32), .{ .name = "position" });

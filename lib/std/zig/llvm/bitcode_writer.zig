@@ -1,4 +1,4 @@
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 
 pub const AbbrevOp = union(enum) {
     literal: u32, // 0

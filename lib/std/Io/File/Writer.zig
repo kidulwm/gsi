@@ -2,7 +2,7 @@ const Writer = @This();
 const builtin = @import("builtin");
 const is_windows = builtin.os.tag == .windows;
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const File = std.Io.File;
 const assert = std.debug.assert;

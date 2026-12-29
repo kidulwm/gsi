@@ -1,4 +1,4 @@
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const mem = std.mem;
 
 /// Static string map optimized for small sets of disparate string keys.

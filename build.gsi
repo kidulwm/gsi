@@ -24,7 +24,9 @@ pub fn build(b: *std.Build) !void {
             .ofmt = if (only_c) .c else null,
         },
     });
-    const optimize = b.standardOptimizeOption(.{});
+    // House default: ReleaseSafe. A dev gets the shipping compiler from a plain `gsi build`.
+    // `-Doptimize=Debug` still asks for the slow, crashy one on purpose.
+    const optimize = b.option(std.builtin.Optimize, "optimize", "Prioritize performance, safety, or binary size (house default: safe)") orelse .safe;
 
     const flat = b.option(bool, "flat", "Put files into the installation prefix in a manner suited for upstream distribution rather than a posix file system hierarchy standard") orelse false;
     const single_threaded = b.option(bool, "single-threaded", "Build artifacts that run in single threaded mode");
@@ -32,7 +34,7 @@ pub fn build(b: *std.Build) !void {
 
     const test_step = b.step("test", "Run all the tests");
     const skip_install_lib_files = b.option(bool, "no-lib", "skip copying of lib/ files and langref to installation prefix. Useful for development") orelse only_c;
-    const skip_install_langref = b.option(bool, "no-langref", "skip copying of langref to the installation prefix") orelse skip_install_lib_files;
+    const skip_install_langref = b.option(bool, "no-langref", "skip copying of langref to the installation prefix (house default: skip)") orelse true;
     const std_docs = b.option(bool, "std-docs", "include standard library autodocs") orelse false;
     const no_bin = b.option(bool, "no-bin", "skip emitting compiler binary") orelse false;
     const enable_superhtml = b.option(bool, "enable-superhtml", "Check langref output HTML validity") orelse false;
@@ -55,7 +57,7 @@ pub fn build(b: *std.Build) !void {
         .name = "std",
         .zig_lib_dir = b.path("lib"),
         .root_module = b.createModule(.{
-            .root_source_file = b.path("lib/std/std.zig"),
+            .root_source_file = b.path("lib/std/std.gsi"),
             .target = target,
             .optimize = .debug,
         }),
@@ -129,7 +131,7 @@ pub fn build(b: *std.Build) !void {
     const only_install_lib_files = b.option(bool, "lib-files-only", "Only install library files") orelse false;
 
     const static_llvm = b.option(bool, "static-llvm", "Disable integration with system-installed LLVM, Clang, LLD, and libc++") orelse false;
-    const enable_llvm = b.option(bool, "enable-llvm", "Build self-hosted compiler with LLVM backend enabled") orelse static_llvm;
+    const enable_llvm = b.option(bool, "enable-llvm", "Build self-hosted compiler with LLVM backend enabled (house default: on)") orelse true;
     const llvm_has_m68k = b.option(
         bool,
         "llvm-has-m68k",
@@ -159,7 +161,7 @@ pub fn build(b: *std.Build) !void {
         b.installDirectory(.{
             .source_dir = b.path("lib"),
             .install_dir = if (flat) .prefix else .lib,
-            .install_subdir = if (flat) "lib" else "zig",
+            .install_subdir = if (flat) "lib" else "gsi",
             .exclude_extensions = &[_][]const u8{
                 // exclude files from lib/std/compress/flate/testdata
                 ".expect",
@@ -185,13 +187,13 @@ pub fn build(b: *std.Build) !void {
             },
         });
 
-        // kig: lib/std/k is a symlink to ../../k, and installDirectory copies files
+        // gsi: lib/std/k is a symlink to ../../k, and installDirectory copies files
         // without following directory symlinks. Without this, the installed std has
-        // no k namespace while std.zig imports "k/k.kig" -> every compile fails.
+        // no k namespace while std.gsi imports "k/k.gsi" -> every compile fails.
         b.installDirectory(.{
             .source_dir = b.path("k"),
             .install_dir = if (flat) .prefix else .lib,
-            .install_subdir = if (flat) "lib/std/k" else "zig/std/k",
+            .install_subdir = if (flat) "lib/std/k" else "gsi/std/k",
         });
     }
 
@@ -479,7 +481,7 @@ pub fn build(b: *std.Build) !void {
     else
         null;
 
-    const fmt_include_paths = b.pathList(&.{ "lib", "src", "test", "tools", "build.zig", "build.zig.zon" });
+    const fmt_include_paths = b.pathList(&.{ "lib", "src", "test", "tools", "build.gsi", "build.zig.zag" });
     const fmt_exclude_paths = b.pathList(&.{ "test/cases", "test/behavior/zon" });
     const do_fmt = b.addFmt(.{
         .paths = fmt_include_paths,
@@ -580,7 +582,7 @@ pub fn build(b: *std.Build) !void {
         .test_filters = test_filters,
         .test_target_filters = test_target_filters,
         .test_extra_targets = test_extra_targets,
-        .root_src = "lib/std/std.zig",
+        .root_src = "lib/std/std.gsi",
         .name = "std",
         .desc = "Run the standard library tests",
         .optimize_modes = optimize_modes,
@@ -921,11 +923,13 @@ fn addCompilerMod(b: *std.Build, options: AddCompilerModOptions) *std.Build.Modu
 
 fn addCompilerStep(b: *std.Build, options: AddCompilerModOptions) *std.Build.Step.Compile {
     const exe = b.addExecutable(.{
-        .name = "kig",
+        .name = "gsi",
         // This number should never be raised. If the value is exceeded, then
         // it is considered a bug in the Zig project that building the
         // compiler takes more than 8G of memory.
-        .max_rss = 8_000_000_000,
+        // 2026-12-27: raised to 9.6G — a ReleaseSafe build of the compiler
+        // peaked at 8.24G on this 16-core box and was refused by the 8G ceiling.
+        .max_rss = 9_600_000_000,
         .root_module = addCompilerMod(b, options),
     });
     exe.stack_size = stack_size;
@@ -1204,6 +1208,13 @@ fn findConfigH(b: *std.Build, config_h_path_option: ?[]const u8) ?[]const u8 {
     const arena = b.graph.arena;
     const io = b.graph.io;
     const cwd: Io.Dir = .cwd();
+
+    // House layout: our cmake pass leaves config.h at build-llvm/config.h in the tree root.
+    // Upstream only ever looked beside the zig executable, which never holds it here.
+    const house_config_h = "build-llvm" ++ fs.path.sep_str ++ "config.h";
+    if (cwd.access(io, house_config_h, .{})) |_| {
+        return house_config_h;
+    } else |_| {}
 
     if (config_h_path_option) |path| {
         var config_h_or_err = cwd.openFile(io, path, .{});

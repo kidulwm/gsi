@@ -324,7 +324,7 @@ pub fn printUsage(sc: *const ScannedConfig, graph: *Graph, w: *Writer) !void {
         \\  -h, --help                   Print this help to stdout and exit
         \\  -l, --list-steps             Print available steps to stdout and exit
         \\
-        \\  -p, --prefix [path]          Where to install files (default: zig-out)
+        \\  -p, --prefix [path]          Where to install files (default: gsi-out)
         \\  --prefix-lib-dir [path]      Where to install libraries
         \\  --prefix-exe-dir [path]      Where to install executables
         \\  --prefix-include-dir [path]  Where to install C header files
@@ -378,9 +378,9 @@ pub fn printUsage(sc: *const ScannedConfig, graph: *Graph, w: *Writer) !void {
         \\  -fallow-so-scripts           Allows .so files to be GNU ld scripts
         \\  -fno-allow-so-scripts        (default) .so files must be ELF files
         \\  --error-limit [num]          Set the maximum amount of distinct error values
-        \\  --build-file [file]          Override path to build.zig
+        \\  --build-file [file]          Override path to build.gsi
         \\  --cache-dir [path]           Override path to local Zig cache directory
-        \\  --zig-lib=[arg]              Override path to Zig lib directory
+        \\  --gsi-lib=[arg]              Override path to Zig lib directory
         \\  --seed [integer]             For shuffling dependency traversal order (default: random)
         \\  --cache-poison[=mode]        Override configuration caching behavior
         \\      pure                     (default) Avoid false positive cache hits

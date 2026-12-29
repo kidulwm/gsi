@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const testing = std.testing;
 
 /// Returns the base-10 logarithm of x.

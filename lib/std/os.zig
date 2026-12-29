@@ -1,5 +1,5 @@
 const builtin = @import("builtin");
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const native_os = builtin.os.tag;
 
 pub const linux = @import("os/linux.zig");

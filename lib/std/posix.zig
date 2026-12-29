@@ -10,7 +10,7 @@
 const builtin = @import("builtin");
 const native_os = builtin.os.tag;
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const Io = std.Io;
 const mem = std.mem;
 const maxInt = std.math.maxInt;

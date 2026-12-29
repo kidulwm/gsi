@@ -49,19 +49,19 @@ const Directory = std.Build.Cache.Directory;
 const git = @import("Fetch/git.zig");
 const Package = @import("Package.zig");
 const Manifest = Package.Manifest;
-const ErrorBundle = std.zig.ErrorBundle;
+const ErrorBundle = std.Gsi.ErrorBundle;
 
 arena: std.heap.ArenaAllocator,
 location: Location,
-location_tok: std.zig.Ast.TokenIndex,
-hash_tok: std.zig.Ast.OptionalTokenIndex,
-name_tok: std.zig.Ast.TokenIndex,
+location_tok: std.Gsi.Ast.TokenIndex,
+hash_tok: std.Gsi.Ast.OptionalTokenIndex,
+name_tok: std.Gsi.Ast.TokenIndex,
 lazy_status: LazyStatus,
 /// Same as `parent_packge_root` except it is unchanged when recursing into
 /// relative file paths (as opposed to URL).
 remote_package_root: Path,
 parent_package_root: Path,
-parent_manifest_ast: ?*const std.zig.Ast,
+parent_manifest_ast: ?*const std.Gsi.Ast,
 prog_node: std.Progress.Node,
 job_queue: *JobQueue,
 /// If true, don't add an error for a missing hash. This flag is not passed
@@ -81,10 +81,10 @@ use_latest_commit: bool,
 package_root: Path,
 error_bundle: ErrorBundle.Wip,
 manifest: Manifest,
-manifest_ast: std.zig.Ast,
+manifest_ast: std.Gsi.Ast,
 have_manifest: bool,
 computed_hash: ComputedHash,
-/// Fetch logic notices whether a package has a build.zig file and sets this flag.
+/// Fetch logic notices whether a package has a build.gsi file and sets this flag.
 has_build_zig: bool,
 /// Indicates whether the task aborted due to an out-of-memory condition.
 oom_flag: bool,
@@ -95,7 +95,7 @@ latest_commit: ?git.Oid,
 
 // This field is used by the CLI only, untouched by this file.
 
-/// The module for this `Fetch` tasks's package, which exposes `build.zig` as
+/// The module for this `Fetch` tasks's package, which exposes `build.gsi` as
 /// the root source file.
 ///
 /// This could be an opaque "userdata" field because this code does not observe
@@ -113,7 +113,7 @@ pub const LazyStatus = enum {
 
 pub const LocalStorage = struct {
     cache_root: Path,
-    /// Path to "zig-pkg" inside the package in which the user ran `zig build`.
+    /// Path to "zig-pkg" inside the package in which the user ran `kig build`.
     pkg_root: Path,
 };
 
@@ -172,7 +172,7 @@ pub const JobQueue = struct {
 
     pub const Fork = struct {
         path: Path,
-        manifest_ast: std.zig.Ast,
+        manifest_ast: std.Gsi.Ast,
         manifest: Package.Manifest,
         uses: usize,
 
@@ -261,7 +261,7 @@ pub const JobQueue = struct {
             try w.print(
                 \\    pub const {f} = struct {{
                 \\
-            , .{std.zig.fmtId(hash_slice)});
+            , .{std.Gsi.fmtId(hash_slice)});
 
             lazy: {
                 switch (fetch.lazy_status) {
@@ -293,7 +293,7 @@ pub const JobQueue = struct {
                 try w.print(
                     \\        pub const build_zig = @import("{f}");
                     \\
-                , .{std.zig.fmtString(hash_slice)});
+                , .{std.Gsi.fmtString(hash_slice)});
             }
 
             if (fetch.have_manifest) {
@@ -306,7 +306,7 @@ pub const JobQueue = struct {
                     const h = depDigest(fetch.package_root, jq.global_cache, dep) orelse continue;
                     try w.print(
                         "            .{{ \"{f}\", \"{f}\" }},\n",
-                        .{ std.zig.fmtString(name), std.zig.fmtString(h.toSlice()) },
+                        .{ std.Gsi.fmtString(name), std.Gsi.fmtString(h.toSlice()) },
                     );
                 }
 
@@ -339,7 +339,7 @@ pub const JobQueue = struct {
             const h = depDigest(root_fetch.package_root, jq.global_cache, dep) orelse continue;
             try w.print(
                 "    .{{ \"{f}\", \"{f}\" }},\n",
-                .{ std.zig.fmtString(name), std.zig.fmtString(h.toSlice()) },
+                .{ std.Gsi.fmtString(name), std.Gsi.fmtString(h.toSlice()) },
             );
         }
         try w.writeAll("};\n");
@@ -851,19 +851,19 @@ pub fn computedPackageHash(f: *const Fetch) Package.Hash {
     return .init(f.computed_hash.digest, "N", "V", 0xffff, saturated_size);
 }
 
-/// `computeHash` gets a free check for the existence of `build.zig`, but when
+/// `computeHash` gets a free check for the existence of `build.gsi`, but when
 /// not computing a hash, we need to do a syscall to check for it.
 fn checkBuildFileExistence(f: *Fetch) RunError!void {
     const io = f.job_queue.io;
     const eb = &f.error_bundle;
-    if (f.package_root.access(io, std.zig.build_zig_basename, .{})) |_| {
+    if (f.package_root.access(io, std.Gsi.build_zig_basename, .{})) |_| {
         f.has_build_zig = true;
     } else |err| switch (err) {
         error.FileNotFound => {},
         else => |e| {
             try eb.addRootErrorMessage(.{
                 .msg = try eb.printString("unable to access {f}/{s}: {t}", .{
-                    f.package_root, std.zig.build_zig_basename, e,
+                    f.package_root, std.Gsi.build_zig_basename, e,
                 }),
             });
             return error.FetchFailed;
@@ -876,28 +876,34 @@ fn loadManifest(f: *Fetch, pkg_root: Path) RunError!void {
     const io = f.job_queue.io;
     const eb = &f.error_bundle;
     const arena = f.arena.allocator();
-    const manifest_path = try pkg_root.join(arena, Manifest.basename);
 
-    Manifest.load(
-        io,
-        arena,
-        manifest_path,
-        &f.manifest_ast,
-        eb,
-        &f.manifest,
-        f.allow_missing_paths_field,
-    ) catch |err| switch (err) {
-        error.FileNotFound => return,
-        error.Canceled => |e| return e,
-        error.ErrorsBundled => return error.FetchFailed,
-        else => |e| {
-            try eb.addRootErrorMessage(.{
-                .msg = try eb.printString("unable to load package manifest '{f}': {t}", .{ manifest_path, e }),
-            });
-            return error.FetchFailed;
-        },
-    };
-    f.have_manifest = true;
+    // The manifest wears the build script's stem; vendored packages still ship
+    // build.zig.zon, so the legacy name is tried last.
+    for (Manifest.basenames) |manifest_basename| {
+        const manifest_path = try pkg_root.join(arena, manifest_basename);
+
+        Manifest.load(
+            io,
+            arena,
+            manifest_path,
+            &f.manifest_ast,
+            eb,
+            &f.manifest,
+            f.allow_missing_paths_field,
+        ) catch |err| switch (err) {
+            error.FileNotFound => continue,
+            error.Canceled => |e| return e,
+            error.ErrorsBundled => return error.FetchFailed,
+            else => |e| {
+                try eb.addRootErrorMessage(.{
+                    .msg = try eb.printString("unable to load package manifest '{f}': {t}", .{ manifest_path, e }),
+                });
+                return error.FetchFailed;
+            },
+        };
+        f.have_manifest = true;
+        return;
+    }
 }
 
 fn queueJobsForDeps(f: *Fetch) RunError!void {
@@ -1056,7 +1062,7 @@ pub fn workerRun(f: *Fetch, prog_name: []const u8) Io.Cancelable!void {
 
 fn srcLoc(
     f: *Fetch,
-    tok: std.zig.Ast.TokenIndex,
+    tok: std.Gsi.Ast.TokenIndex,
 ) Allocator.Error!ErrorBundle.SourceLocationIndex {
     const ast = f.parent_manifest_ast orelse return .none;
     const eb = &f.error_bundle;
@@ -1074,7 +1080,7 @@ fn srcLoc(
     });
 }
 
-fn fail(f: *Fetch, msg_tok: std.zig.Ast.TokenIndex, msg_str: u32) RunError {
+fn fail(f: *Fetch, msg_tok: std.Gsi.Ast.TokenIndex, msg_str: u32) RunError {
     const eb = &f.error_bundle;
     try eb.addRootErrorMessage(.{
         .msg = msg_str,
@@ -1779,7 +1785,7 @@ fn computeHash(f: *Fetch, pkg_path: Path, filter: Filter) RunError!ComputedHash 
                 )),
             };
 
-            if (std.mem.eql(u8, entry_pkg_path, std.zig.build_zig_basename))
+            if (std.mem.eql(u8, entry_pkg_path, std.Gsi.build_zig_basename))
                 f.has_build_zig = true;
 
             const fs_path = try arena.dupe(u8, entry.path);

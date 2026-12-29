@@ -3,7 +3,7 @@ const Allocator = @This();
 
 const builtin = @import("builtin");
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const math = std.math;
 const mem = std.mem;

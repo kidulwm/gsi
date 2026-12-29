@@ -917,7 +917,7 @@ fn verifyEd25519(
 }
 
 const builtin = @import("builtin");
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const crypto = std.crypto;
 const mem = std.mem;
 const Certificate = @This();

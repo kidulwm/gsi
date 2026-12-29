@@ -2,7 +2,7 @@
 //! Namely, it is feasible to find multiple inputs producing the same hash.
 //! For a fast-performing, cryptographically secure hash function, see SHA512/256, BLAKE2 or BLAKE3.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const mem = std.mem;
 const math = std.math;
 const Sha1 = @This();

@@ -6,7 +6,7 @@
 //!
 //! As an alternative, see `std.debug.FullPanic`.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 
 /// Prints the message to stderr without a newline and then traps.
 ///

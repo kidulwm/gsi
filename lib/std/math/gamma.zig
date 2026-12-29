@@ -4,7 +4,7 @@
 // https://git.musl-libc.org/cgit/musl/tree/src/math/tgamma.c
 
 const builtin = @import("builtin");
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 
 /// Returns the gamma function of x,
 /// gamma(x) = factorial(x - 1) for integer x.

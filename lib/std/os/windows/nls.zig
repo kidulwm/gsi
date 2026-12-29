@@ -2,7 +2,7 @@
 //! on Windows.
 
 const builtin = @import("builtin");
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 
 /// This corresponds to the uppercase table within the locale-independent
 /// l_intl.nls data (found at system32\l_intl.nls).

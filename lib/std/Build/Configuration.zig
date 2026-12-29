@@ -1,6 +1,6 @@
 const Configuration = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -813,7 +813,7 @@ pub const Step = extern struct {
             thin,
             default,
 
-            pub fn init(lto: ?std.zig.LtoMode) Lto {
+            pub fn init(lto: ?std.Gsi.LtoMode) Lto {
                 return switch (lto orelse return .default) {
                     .none => .none,
                     .full => .full,
@@ -831,7 +831,7 @@ pub const Step = extern struct {
             hexstring,
             default,
 
-            pub fn init(build_id: ?std.zig.BuildId) BuildId {
+            pub fn init(build_id: ?std.Gsi.BuildId) BuildId {
                 return switch (build_id orelse return .default) {
                     .none => .none,
                     .fast => .fast,
@@ -842,7 +842,7 @@ pub const Step = extern struct {
                 };
             }
 
-            pub fn unwrap(this: @This(), hexstring: ?String, c: *const Configuration) ?std.zig.BuildId {
+            pub fn unwrap(this: @This(), hexstring: ?String, c: *const Configuration) ?std.Gsi.BuildId {
                 if (hexstring) |h| {
                     assert(this == .hexstring);
                     return .initHexString(h.slice(c));
@@ -923,7 +923,7 @@ pub const Step = extern struct {
             efi_runtime_driver,
             default,
 
-            pub fn init(subsystem: ?std.zig.Subsystem) Subsystem {
+            pub fn init(subsystem: ?std.Gsi.Subsystem) Subsystem {
                 return switch (subsystem orelse return .default) {
                     .console => .console,
                     .windows => .windows,
@@ -994,14 +994,14 @@ pub const Step = extern struct {
             initial_memory: bool,
             max_memory: bool,
             kind: Kind,
-            compress_debug_sections: std.zig.CompressDebugSections,
+            compress_debug_sections: std.Gsi.CompressDebugSections,
             global_base: bool,
             test_runner: TestRunner.Tag,
             wasi_exec_model: WasiExecModel,
             win32_manifest: bool,
             win32_module_definition: bool,
             zig_lib_dir: bool,
-            rc_includes: std.zig.RcIncludes,
+            rc_includes: std.Gsi.RcIncludes,
             image_base: bool,
             build_id: BuildId,
             entry: Entry,
@@ -1696,7 +1696,7 @@ pub const Module = struct {
         full,
         default,
 
-        pub fn init(sc: ?std.zig.SanitizeC) SanitizeC {
+        pub fn init(sc: ?std.Gsi.SanitizeC) SanitizeC {
             return switch (sc orelse return .default) {
                 .off => .off,
                 .trap => .trap,

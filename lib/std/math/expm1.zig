@@ -6,7 +6,7 @@
 
 // TODO: Updated recently.
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const mem = std.mem;
 const expect = std.testing.expect;

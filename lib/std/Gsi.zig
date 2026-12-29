@@ -4,7 +4,7 @@
 
 const builtin = @import("builtin");
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const assert = std.debug.assert;
 const mem = std.mem;
 const log = std.log;
@@ -54,8 +54,30 @@ pub const c_translation = struct {
     pub const helpers = @import("zig/c_translation/helpers.zig");
 };
 
-pub const default_local_zig_cache_basename = ".zig-cache";
+/// The local cache wears the language's name. `.kig-cache` (the Kig cut) and `.zig-cache`
+/// (upstream) are migrated on first run by Maker — the house spelling is `.gsi-cache`.
+pub const default_local_gsi_cache_basename = ".gsi-cache";
+pub const legacy_local_kig_cache_basename = ".kig-cache";
+pub const legacy_local_zig_cache_basename = ".zig-cache";
 pub const build_zig_basename = "build.zig";
+/// The build script wears the language's name. A directory holding `build.gsi` is a GSI
+/// project; `build.kig` (Kig) and `build.aig` (AIG) are still accepted so a tree swept under
+/// an older name keeps building, and `build.zig` stays accepted for the seed and for
+/// upstream trees (see `Maker.findBuildRoot`, which prefers these names).
+pub const build_gsi_basename = "build.gsi";
+
+pub const build_kig_basename = "build.kig";
+
+/// The lab's old name for the same file.
+pub const build_aig_basename = "build.aig";
+
+/// Every name the build script may wear, in preference order.
+pub const build_script_basenames = [_][]const u8{
+    build_gsi_basename,
+    build_kig_basename,
+    build_aig_basename,
+    build_zig_basename,
+};
 
 pub const SrcHasher = std.crypto.hash.Blake3;
 pub const SrcHash = [16]u8;
@@ -953,7 +975,14 @@ pub fn parseTargetQueryOrReportFatalError(
 /// Collects all the environment variables that Zig could possibly inspect, so
 /// that we can do reflection on this and print them with `zig env`.
 pub const EnvVar = enum {
+    /// The house spellings (GSI_*). KIG_* (the Kig cut) and ZIG_* (upstream) are still read as
+    /// aliases so a script written before the rename keeps working.
+    GSI_GLOBAL_CACHE_DIR,
+    GSI_LOCAL_CACHE_DIR,
+    GSI_LIB_DIR,
+    KIG_GLOBAL_CACHE_DIR,
     ZIG_GLOBAL_CACHE_DIR,
+    KIG_LOCAL_CACHE_DIR,
     ZIG_LOCAL_CACHE_DIR,
     ZIG_LOCAL_PKG_DIR,
     ZIG_LIB_DIR,
@@ -1482,7 +1511,7 @@ pub const Directories = struct {
     /// `local_cache.path` is resolved (`resolvePath`) or `null` for cwd.
     /// This may be the same as `global_cache`.
     local_cache: Cache.Directory,
-    /// The directory that contains build.zig. This path is provided by the
+    /// The directory that contains build.gsi. This path is provided by the
     /// build system, when the build system is used, otherwise, it is `null`
     /// for cwd.
     build_root: Cache.Directory,
@@ -1627,7 +1656,7 @@ pub const Directories = struct {
                     if (thing == .@"global cache") switch (err) {
                         error.AccessDenied, error.ReadOnlyFileSystem => break :e "\n" ++
                             "If this location is not writable then consider specifying an alternative with " ++
-                            "the ZIG_GLOBAL_CACHE_DIR environment variable or the --global-cache-dir option.",
+                            "the GSI_GLOBAL_CACHE_DIR environment variable or the --global-cache-dir option.",
                         else => {},
                     };
                     break :e "";
@@ -1680,18 +1709,20 @@ pub fn findZigLibDirFromSelfExe(
 /// The path of the returned Directory is relative to `base`.
 /// The handle of the returned Directory is open.
 fn testZigInstallPrefix(io: Io, base_dir: Dir) ?Cache.Directory {
-    const test_index_file = "std" ++ Dir.path.sep_str ++ "std.zig";
+    const test_index_file = "std" ++ Dir.path.sep_str ++ "std.gsi";
 
-    zig_dir: {
-        // Try lib/zig/std/std.zig
-        const lib_zig = "lib" ++ Dir.path.sep_str ++ "zig";
-        var test_zig_dir = base_dir.openDir(io, lib_zig, .{}) catch break :zig_dir;
-        const file = test_zig_dir.openFile(io, test_index_file, .{}) catch {
-            test_zig_dir.close(io);
-            break :zig_dir;
+    // Try lib/gsi, then the pre-cut name lib/zig, then a flat lib.
+    for ([_][]const u8{
+        "lib" ++ Dir.path.sep_str ++ "gsi",
+        "lib" ++ Dir.path.sep_str ++ "zig",
+    }) |lib_sub| {
+        var dir = base_dir.openDir(io, lib_sub, .{}) catch continue;
+        const file = dir.openFile(io, test_index_file, .{}) catch {
+            dir.close(io);
+            continue;
         };
         file.close(io);
-        return .{ .handle = test_zig_dir, .path = lib_zig };
+        return .{ .handle = dir, .path = lib_sub };
     }
 
     // Try lib/std/std.zig
@@ -1705,9 +1736,11 @@ fn testZigInstallPrefix(io: Io, base_dir: Dir) ?Cache.Directory {
 }
 
 pub fn resolveGlobalCacheDir(arena: Allocator, environ_map: *const std.process.Environ.Map) ![]const u8 {
-    if (EnvVar.ZIG_GLOBAL_CACHE_DIR.get(environ_map)) |value| return value;
+    if (EnvVar.GSI_GLOBAL_CACHE_DIR.get(environ_map) orelse
+        EnvVar.KIG_GLOBAL_CACHE_DIR.get(environ_map) orelse
+        EnvVar.ZIG_GLOBAL_CACHE_DIR.get(environ_map)) |value| return value;
 
-    const app_name = "zig";
+    const app_name = "gsi";
 
     switch (builtin.os.tag) {
         .wasi => @compileError("on WASI the global cache dir must be resolved with preopens"),
@@ -1732,22 +1765,22 @@ pub fn resolveGlobalCacheDir(arena: Allocator, environ_map: *const std.process.E
     }
 }
 
-/// Searches upwards from `cwd` for a directory containing a `build.zig` file.
+/// Searches upwards from `cwd` for a directory containing a `build.gsi` file.
 /// If such a directory is found, returns the path to it joined to the `.zig_cache` name.
 /// Otherwise, returns `null`, indicating no suitable local cache location.
 pub fn resolveSuitableLocalCacheDir(arena: Allocator, io: Io, cwd: []const u8) Allocator.Error!?[]u8 {
     var cur_dir = cwd;
     while (true) {
-        const joined = try Dir.path.join(arena, &.{ cur_dir, build_zig_basename });
-        if (Dir.cwd().access(io, joined, .{})) |_| {
-            return try Dir.path.join(arena, &.{ cur_dir, default_local_zig_cache_basename });
-        } else |err| switch (err) {
-            error.FileNotFound => {
-                cur_dir = Dir.path.dirname(cur_dir) orelse return null;
-                continue;
-            },
-            else => return null,
+        for (build_script_basenames) |cand| {
+            const joined = try Dir.path.join(arena, &.{ cur_dir, cand });
+            if (Dir.cwd().access(io, joined, .{})) |_| {
+                return try Dir.path.join(arena, &.{ cur_dir, default_local_gsi_cache_basename });
+            } else |err| switch (err) {
+                error.FileNotFound => continue,
+                else => return null,
+            }
         }
+        cur_dir = Dir.path.dirname(cur_dir) orelse return null;
     }
 }
 

@@ -3403,16 +3403,16 @@ fn nextToken(p: *Parse) TokenIndex {
 }
 
 const Parse = @This();
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
-const Ast = std.zig.Ast;
+const Ast = std.Gsi.Ast;
 const Node = Ast.Node;
 const AstError = Ast.Error;
 const TokenIndex = Ast.TokenIndex;
 const OptionalTokenIndex = Ast.OptionalTokenIndex;
 const ExtraIndex = Ast.ExtraIndex;
-const Token = std.zig.Token;
+const Token = std.Gsi.Token;
 
 test {
     _ = @import("parser_test.zig");

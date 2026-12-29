@@ -4,7 +4,7 @@
 // https://git.musl-libc.org/cgit/musl/tree/src/math/tanhf.c
 // https://git.musl-libc.org/cgit/musl/tree/src/math/tanh.c
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const mem = std.mem;
 const expect = std.testing.expect;

@@ -1,0 +1,713 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! k.raster — the house rasteriser's flat path, part of GSI (the GSI std `k` namespace).
+//!
+//! Solid axis-aligned fills (OVER), the full-surface clear and the clip-limited clear (SOURCE),
+//! with no drawing library behind them.
+//! The arithmetic is the incumbent's own, measured off libcairo/pixman rather than derived:
+//!
+//!   premultiply   n = c*a*257 ; s = (2n + 255) / 510 ; byte = s >> 8   (0 mismatch on 65536 pairs)
+//!   geometry      edges quantised to 1/256 of a pixel (round half away from zero)
+//!   coverage      cov = (cx * cy) >> 8 in 1/256 units, clamped to 0..255
+//!   OVER          out = src' + MUL_UN8(dst, 255 - a') ; a' = MUL_UN8(a, cov)
+//!   SOURCE        out = the premultiplied colour (alpha REPLACED, never compounded)
+//!
+//! Witness, GSI build of this file vs cairo_image_surface + cairo_fill on this box:
+//!   80 random fractional rects, random alpha, 48x32 AOI        -> zero differing bytes
+//!   60 random fractional rects under an integer-aligned clip   -> zero differing bytes
+//!   B1 frame gate (ktty test/b1-frame-hash.sh, 640x384, bg clear + 13x7 fractional cells):
+//!     whole frame -> 26 of 983,040 bytes differ, each by 1/255: cairo composites in a
+//!       16-bit premultiplied pipeline and its rounding disagrees on a few edge blends
+//!       (e.g. G 1 over G 42 at cov 128: pixman 21, MUL_UN8 model 22)
+//!     fractional-clip partial frame -> 205 of 245,760 pixels differ by up to 6/255: cairo
+//!       stores an antialiased clip over a partial fill as a 4-BIT mask (effective coverage
+//!       round(cov*15)*17 — 119 where the geometry says 128); our clip stays exact.
+//!       Deliberately NOT copied: the 4-bit mask is the incumbent's coarseness, not a
+//!       behaviour to inherit.
+//!   Both residuals are inside the aa-rule flat bound (7/255) and are pinned, not papered
+//!   over, by that gate (full frame <=1/255, partial frame <=7/255, fault control moves).
+//! A clip is folded into the geometry (cov = clip ∩ path along each axis): pass the rect cairo
+//! would have clipped to.
+//!
+//! Layout: one pixel word is 0xAARRGGBB (bytes B,G,R,A little-endian) — the cairo ARGB32 and
+//! wl_shm ARGB8888 layout both sides of the swap use.
+//!
+//! CHAMFERS (ruling + design: lab/kairo/CHAMFER.md): fillChamfer / strokeChamfer draw a rect
+//! with per-corner kinds — .square, .cut{dx,dy} (45 deg when dx==dy, any angle when not),
+//! .round (convex quarter circle) and .scallop (CONCAVE quarter circle bitten into the shape).
+//! One shape is ONE closed polygon whose vertices are the mitre points, so nothing overlaps and
+//! a frame pixel is never painted twice; a ring is outer + inset polygon in one even-odd pass
+//! (strokeChamfer), which is what keeps a border's corners from double-blending.
+//! Witness: lab/kairo/chamfer vs the vendored cairo oracle — flat cut max 6/255, round 4,
+//! scallop 5, ring 6, angled cut (non-binary slope) 9 (cairo's 24.8 quantiser), ring joint on a
+//! transparent surface never exceeds the source alpha.
+
+pub const Surface = struct {
+    data: [*]u8,
+    stride: usize,
+    width: u32,
+    height: u32,
+};
+
+/// A clip rectangle in surface pixels (x0..x1, y0..y1). Fractional edges are antialiased with the
+/// same axis quantiser a path uses, which is what a cairo clip path does.
+pub const Clip = struct {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+};
+
+/// pixman's MUL_UN8: round(a * b / 255), the identical rounding the incumbent uses.
+pub inline fn mul8(a: u32, b: u32) u32 {
+    const t = a * b + 0x80;
+    return (t + (t >> 8)) >> 8;
+}
+
+/// cairo's premultiply of one 8-bit channel by an 8-bit alpha: the 16-bit short is
+/// round(c/255 * a/255 * 65535) and the pixel byte is its high byte.
+pub inline fn premul(c: u8, a: u8) u8 {
+    const n: u32 = @as(u32, c) * @as(u32, a) * 257;
+    return @intCast(((2 * n + 255) / 510) >> 8);
+}
+
+/// Quantise an edge to 1/256 of a pixel, round half away from zero.
+inline fn edge(x: f64) i64 {
+    const s = x * 256.0;
+    return @intFromFloat(if (s >= 0) @floor(s + 0.5) else @ceil(s - 0.5));
+}
+
+/// Coverage of pixel `p` (column or row) on one axis, in 1/256 units (0..256).
+inline fn axisCov(f0: i64, f1: i64, p: i64) u32 {
+    const lo = p * 256;
+    const hi = lo + 256;
+    const a = @max(f0, lo);
+    const b = @min(f1, hi);
+    const c = b - a;
+    if (c <= 0) return 0;
+    return @intCast(@min(c, 256));
+}
+
+inline fn word(r: u8, g: u8, b: u8, a: u8) u32 {
+    return @as(u32, r) << 16 | @as(u32, g) << 8 | @as(u32, b) | @as(u32, a) << 24;
+}
+
+inline fn store(p: [*]u8, w: u32) void {
+    p[0] = @truncate(w);
+    p[1] = @truncate(w >> 8);
+    p[2] = @truncate(w >> 16);
+    p[3] = @truncate(w >> 24);
+}
+
+/// SOURCE over the whole surface: the background clear. The alpha is REPLACED, not composited on
+/// top of itself — that compounding is the "starts transparent, drifts opaque" bug.
+pub fn paint(surf: Surface, rgba: [4]u8) void {
+    const a: u32 = rgba[3];
+    const w = word(premul(rgba[0], rgba[3]), premul(rgba[1], rgba[3]), premul(rgba[2], rgba[3]), rgba[3]);
+    _ = a;
+    var y: u32 = 0;
+    while (y < surf.height) : (y += 1) {
+        const row: [*]u8 = surf.data + @as(usize, y) * surf.stride;
+        var x: u32 = 0;
+        while (x < surf.width) : (x += 1) store(row + @as(usize, x) * 4, w);
+    }
+}
+
+/// SOURCE: one solid axis-aligned rect, antialiased edges — the clip-limited clear. A full
+/// coverage pixel is the premultiplied colour outright (alpha REPLACED); a partially covered
+/// edge pixel is cov*src + (1-cov)*dst, which is what cairo's SOURCE fill does under a clip.
+pub fn paintRect(surf: Surface, x: f64, y: f64, w: f64, h: f64, rgba: [4]u8) void {
+    const f0x = edge(x);
+    const f1x = edge(x + w);
+    const f0y = edge(y);
+    const f1y = edge(y + h);
+    if (f1x <= f0x or f1y <= f0y) return;
+
+    const wf: i64 = @intCast(surf.width);
+    const hf: i64 = @intCast(surf.height);
+    const px0: i64 = @max(0, @divFloor(f0x, 256));
+    const px1: i64 = @min(wf, @divFloor(f1x + 255, 256));
+    const py0: i64 = @max(0, @divFloor(f0y, 256));
+    const py1: i64 = @min(hf, @divFloor(f1y + 255, 256));
+
+    const pr: u32 = premul(rgba[0], rgba[3]);
+    const pg: u32 = premul(rgba[1], rgba[3]);
+    const pb: u32 = premul(rgba[2], rgba[3]);
+    const solid: u32 = word(@intCast(pr), @intCast(pg), @intCast(pb), rgba[3]);
+
+    var yy: i64 = py0;
+    while (yy < py1) : (yy += 1) {
+        const cy = axisCov(f0y, f1y, yy);
+        if (cy == 0) continue;
+        const row: [*]u8 = surf.data + @as(usize, @intCast(yy)) * surf.stride;
+        var xx: i64 = px0;
+        while (xx < px1) : (xx += 1) {
+            const cx = axisCov(f0x, f1x, xx);
+            if (cx == 0) continue;
+            var cov: u32 = (cx * cy) >> 8;
+            if (cov > 255) cov = 255;
+            if (cov == 0) continue;
+            const p: [*]u8 = row + @as(usize, @intCast(xx)) * 4;
+            if (cov == 255) {
+                store(p, solid);
+                continue;
+            }
+            const ic = 255 - cov;
+            const d = @as(u32, p[0]) | (@as(u32, p[1]) << 8) | (@as(u32, p[2]) << 16) | (@as(u32, p[3]) << 24);
+            const ob = mul8(pb, cov) + mul8(d & 0xff, ic);
+            const og = mul8(pg, cov) + mul8((d >> 8) & 0xff, ic);
+            const orr = mul8(pr, cov) + mul8((d >> 16) & 0xff, ic);
+            const oa = mul8(rgba[3], cov) + mul8((d >> 24) & 0xff, ic);
+            store(p, word(@intCast(@min(orr, 255)), @intCast(@min(og, 255)), @intCast(@min(ob, 255)), @intCast(@min(oa, 255))));
+        }
+    }
+}
+
+/// OVER: one solid axis-aligned rect, antialiased edges, optional clip.
+pub fn fillRect(surf: Surface, x: f64, y: f64, w: f64, h: f64, rgba: [4]u8, clip: ?Clip) void {
+    var f0x = edge(x);
+    var f1x = edge(x + w);
+    var f0y = edge(y);
+    var f1y = edge(y + h);
+    if (clip) |cl| {
+        f0x = @max(f0x, edge(cl.x0));
+        f1x = @min(f1x, edge(cl.x1));
+        f0y = @max(f0y, edge(cl.y0));
+        f1y = @min(f1y, edge(cl.y1));
+    }
+    if (f1x <= f0x or f1y <= f0y) return;
+
+    const wf: i64 = @intCast(surf.width);
+    const hf: i64 = @intCast(surf.height);
+    const px0: i64 = @max(0, @divFloor(f0x, 256));
+    const px1: i64 = @min(wf, @divFloor(f1x + 255, 256));
+    const py0: i64 = @max(0, @divFloor(f0y, 256));
+    const py1: i64 = @min(hf, @divFloor(f1y + 255, 256));
+
+    const a: u32 = rgba[3];
+    const pr: u32 = premul(rgba[0], rgba[3]);
+    const pg: u32 = premul(rgba[1], rgba[3]);
+    const pb: u32 = premul(rgba[2], rgba[3]);
+    const solid: u32 = word(@intCast(pr), @intCast(pg), @intCast(pb), rgba[3]);
+    const full = a == 255;
+
+    var yy: i64 = py0;
+    while (yy < py1) : (yy += 1) {
+        const cy = axisCov(f0y, f1y, yy);
+        if (cy == 0) continue;
+        const row: [*]u8 = surf.data + @as(usize, @intCast(yy)) * surf.stride;
+        var xx: i64 = px0;
+        while (xx < px1) : (xx += 1) {
+            const cx = axisCov(f0x, f1x, xx);
+            if (cx == 0) continue;
+            var cov: u32 = (cx * cy) >> 8;
+            if (cov > 255) cov = 255;
+            if (cov == 0) continue;
+            const p: [*]u8 = row + @as(usize, @intCast(xx)) * 4;
+            if (full and cov == 255) {
+                store(p, solid);
+                continue;
+            }
+            const sr = mul8(pr, cov);
+            const sg = mul8(pg, cov);
+            const sb = mul8(pb, cov);
+            const sa = mul8(a, cov);
+            const ia = 255 - sa;
+            const d = @as(u32, p[0]) | (@as(u32, p[1]) << 8) | (@as(u32, p[2]) << 16) | (@as(u32, p[3]) << 24);
+            const db: u32 = d & 0xff;
+            const dg: u32 = (d >> 8) & 0xff;
+            const dr: u32 = (d >> 16) & 0xff;
+            const da: u32 = (d >> 24) & 0xff;
+            const ob = sb + mul8(db, ia);
+            const og = sg + mul8(dg, ia);
+            const orr = sr + mul8(dr, ia);
+            const oa = sa + mul8(da, ia);
+            store(p, word(@intCast(@min(orr, 255)), @intCast(@min(og, 255)), @intCast(@min(ob, 255)), @intCast(@min(oa, 255))));
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE CHAMFER — convex cuts, concave bites (scallops), rounded corners, and the
+// ring stroke that never double-blends a joint (ruling + design: lab/kairo/CHAMFER.md).
+//
+// One shape is ONE closed polygon. Each corner's cut is trimmed to the exact
+// mitre point where the two edges meet, so no two pieces are ever painted over
+// the same pixel (that overlap is the "cheap" look the old stroke-and-hope
+// chamfers had). A ring is outer + inset polygon filled even-odd in ONE pass.
+// Arcs are flattened by midpoint subdivision on the circle (no trig, no libm).
+// ─────────────────────────────────────────────────────────────────────────────
+
+pub const Point = struct { x: f64, y: f64 };
+
+/// A straight chamfer: how far the cut runs along the horizontal edge (dx) and the
+/// vertical edge (dy), measured from the corner. dx == dy is the house 45 degrees.
+pub const Cut = struct { dx: f64, dy: f64 };
+
+/// Per-corner kind. `.scallop` is the concave one: a quarter circle bitten INTO the
+/// shape, centred on the corner point. `.round` is the convex quarter circle.
+pub const Corner = union(enum) {
+    square,
+    cut: Cut,
+    round: f64,
+    scallop: f64,
+};
+
+pub const Corners = struct {
+    tl: Corner = .square,
+    tr: Corner = .square,
+    br: Corner = .square,
+    bl: Corner = .square,
+};
+
+pub const MAX_POLY_POINTS = 224;
+
+pub const Poly = struct {
+    p: [MAX_POLY_POINTS]Point = undefined,
+    n: usize = 0,
+
+    pub fn add(self: *Poly, x: f64, y: f64) void {
+        if (self.n < MAX_POLY_POINTS) {
+            self.p[self.n] = .{ .x = x, .y = y };
+            self.n += 1;
+        }
+    }
+
+    pub fn slice(self: *const Poly) []const Point {
+        return self.p[0..self.n];
+    }
+};
+
+/// Arc flattening: a quarter circle of radius r gets enough segments that the
+/// chord error stays under ~0.05 px (n ~ 2.5*sqrt(r), 4..48 -> a power of two).
+fn arcDepth(r: f64) u32 {
+    const want = 2.5 * @sqrt(@max(r, 1.0));
+    var d: u32 = 2;
+    var s: f64 = 4.0;
+    while (s < want and d < 6) {
+        s *= 2.0;
+        d += 1;
+    }
+    return d;
+}
+
+/// Emit the arc from A to B on the circle (centre C, radius r), A first, B last.
+/// Midpoint on the circle between two points = C + normalize(mid - C) * r: exact,
+/// and every corner arc a chamfer needs is a minor arc, so the sign is never a question.
+fn arcRec(out: *Poly, cx: f64, cy: f64, r: f64, ax: f64, ay: f64, bx: f64, by: f64, depth: u32) void {
+    if (depth == 0) {
+        out.add(bx, by);
+        return;
+    }
+    var mx = (ax + bx) * 0.5 - cx;
+    var my = (ay + by) * 0.5 - cy;
+    const l = @sqrt(mx * mx + my * my);
+    if (l > 1.0e-12) {
+        mx /= l;
+        my /= l;
+    }
+    const qx = cx + mx * r;
+    const qy = cy + my * r;
+    arcRec(out, cx, cy, r, ax, ay, qx, qy, depth - 1);
+    arcRec(out, cx, cy, r, qx, qy, bx, by, depth - 1);
+}
+
+fn emitArc(out: *Poly, cx: f64, cy: f64, r: f64, ax: f64, ay: f64, bx: f64, by: f64) void {
+    out.add(ax, ay);
+    arcRec(out, cx, cy, r, ax, ay, bx, by, arcDepth(r));
+}
+
+/// The effective cut extents for one `.cut` corner when the shape is inset by
+/// `inset` (0 for the fill; the ring's weight for the ring's inner polygon).
+/// The cut line is offset perpendicular to itself and re-intersected with the
+/// inset edges, so the band between outer and inner cut is exactly `inset` wide.
+/// Clamped to half the edge so two corners can never cross.
+fn cutExtents(c: Cut, inset: f64, w: f64, h: f64) Cut {
+    if (c.dx <= 0.0 or c.dy <= 0.0) return .{ .dx = 0.0, .dy = 0.0 };
+    var dx = c.dx;
+    var dy = c.dy;
+    if (inset > 0.0) {
+        const l = @sqrt(dx * dx + dy * dy);
+        dx = dx + inset * ((l - dx) / dy - 1.0);
+        dy = dy + inset * ((l - dy) / dx - 1.0);
+    }
+    dx = @min(@max(dx, 0.0), w * 0.5);
+    dy = @min(@max(dy, 0.0), h * 0.5);
+    return .{ .dx = dx, .dy = dy };
+}
+
+/// Build the chamfered-rect polygon, clockwise from the top edge. `x, y, w, h` is
+/// THIS shape's rect (already inset when building a ring's inner polygon);
+/// `corners` is the outer spec; `inset` is how far this shape sits inside it (0 = the shape).
+pub fn chamferPoly(x: f64, y: f64, w: f64, h: f64, corners: Corners, inset: f64, out: *Poly) void {
+    out.n = 0;
+    if (w <= 0.0 or h <= 0.0) return;
+    const x0 = x;
+    const y0 = y;
+    const x1 = x + w;
+    const y1 = y + h;
+
+    // TL — arrives up the left edge, leaves along the top edge going right
+    switch (corners.tl) {
+        .square => out.add(x0, y0),
+        .cut => |c| {
+            const e = cutExtents(c, inset, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                out.add(x0, y0);
+            } else {
+                out.add(x0, y0 + e.dy);
+                out.add(x0 + e.dx, y0);
+            }
+        },
+        .round => |r| {
+            const rr = r - inset;
+            if (rr <= 0.0) {
+                out.add(x0, y0);
+            } else {
+                emitArc(out, x0 + rr, y0 + rr, rr, x0, y0 + rr, x0 + rr, y0);
+            }
+        },
+        .scallop => |r| {
+            const R = r + inset;
+            const cx = x0 - inset;
+            const cy = y0 - inset;
+            const q = @sqrt(@max(R * R - inset * inset, 0.0));
+            emitArc(out, cx, cy, R, x0, cy + q, cx + q, y0);
+        },
+    }
+
+    // TR — arrives along the top edge, leaves down the right edge
+    switch (corners.tr) {
+        .square => out.add(x1, y0),
+        .cut => |c| {
+            const e = cutExtents(c, inset, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                out.add(x1, y0);
+            } else {
+                out.add(x1 - e.dx, y0);
+                out.add(x1, y0 + e.dy);
+            }
+        },
+        .round => |r| {
+            const rr = r - inset;
+            if (rr <= 0.0) {
+                out.add(x1, y0);
+            } else {
+                emitArc(out, x1 - rr, y0 + rr, rr, x1 - rr, y0, x1, y0 + rr);
+            }
+        },
+        .scallop => |r| {
+            const R = r + inset;
+            const cx = x1 + inset;
+            const cy = y0 - inset;
+            const q = @sqrt(@max(R * R - inset * inset, 0.0));
+            emitArc(out, cx, cy, R, cx - q, y0, x1, cy + q);
+        },
+    }
+
+    // BR — arrives down the right edge, leaves along the bottom edge going left
+    switch (corners.br) {
+        .square => out.add(x1, y1),
+        .cut => |c| {
+            const e = cutExtents(c, inset, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                out.add(x1, y1);
+            } else {
+                out.add(x1, y1 - e.dy);
+                out.add(x1 - e.dx, y1);
+            }
+        },
+        .round => |r| {
+            const rr = r - inset;
+            if (rr <= 0.0) {
+                out.add(x1, y1);
+            } else {
+                emitArc(out, x1 - rr, y1 - rr, rr, x1, y1 - rr, x1 - rr, y1);
+            }
+        },
+        .scallop => |r| {
+            const R = r + inset;
+            const cx = x1 + inset;
+            const cy = y1 + inset;
+            const q = @sqrt(@max(R * R - inset * inset, 0.0));
+            emitArc(out, cx, cy, R, x1, cy - q, cx - q, y1);
+        },
+    }
+
+    // BL — arrives along the bottom edge, leaves up the left edge
+    switch (corners.bl) {
+        .square => out.add(x0, y1),
+        .cut => |c| {
+            const e = cutExtents(c, inset, w, h);
+            if (e.dx <= 0.0 or e.dy <= 0.0) {
+                out.add(x0, y1);
+            } else {
+                out.add(x0 + e.dx, y1);
+                out.add(x0, y1 - e.dy);
+            }
+        },
+        .round => |r| {
+            const rr = r - inset;
+            if (rr <= 0.0) {
+                out.add(x0, y1);
+            } else {
+                emitArc(out, x0 + rr, y1 - rr, rr, x0 + rr, y1, x0, y1 - rr);
+            }
+        },
+        .scallop => |r| {
+            const R = r + inset;
+            const cx = x0 - inset;
+            const cy = y1 + inset;
+            const q = @sqrt(@max(R * R - inset * inset, 0.0));
+            emitArc(out, cx, cy, R, cx + q, y1, x0, cy - q);
+        },
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE POLYGON FILL — the aa-rule's coverage for any closed path.
+// SUB sub-scanlines per pixel row; x-overlap accumulated in 255 units; divided
+// once (rounded to nearest). Composited premultiplied, coverage then alpha.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SUB: usize = 8;
+const SUBF: f64 = 8.0;
+const MAXC: usize = 64;
+const TILE: usize = 2048;
+
+pub const Rule = enum { even_odd, winding };
+
+/// Fill one or more closed polygons into `surf`. All edges of all polygons go into
+/// ONE crossing list per sub-scanline, so a ring (outer + inner) is filled in one
+/// pass with `.even_odd` and no pixel ever gets two coverage values.
+pub fn fillPoly(surf: Surface, polys: []const []const Point, rule: Rule, rgba: [4]u8, clip: ?Clip) void {
+    var bx0: f64 = 1.0e308;
+    var by0: f64 = 1.0e308;
+    var bx1: f64 = -1.0e308;
+    var by1: f64 = -1.0e308;
+    var total: usize = 0;
+    for (polys) |poly| {
+        total += poly.len;
+        for (poly) |pt| {
+            bx0 = @min(bx0, pt.x);
+            by0 = @min(by0, pt.y);
+            bx1 = @max(bx1, pt.x);
+            by1 = @max(by1, pt.y);
+        }
+    }
+    if (total < 3) return;
+
+    var lo_x = bx0;
+    var hi_x = bx1;
+    var lo_y = by0;
+    var hi_y = by1;
+    if (clip) |cl| {
+        lo_x = @max(lo_x, cl.x0);
+        hi_x = @min(hi_x, cl.x1);
+        lo_y = @max(lo_y, cl.y0);
+        hi_y = @min(hi_y, cl.y1);
+    }
+    const wf: f64 = @floatFromInt(surf.width);
+    const hf: f64 = @floatFromInt(surf.height);
+    lo_x = @max(lo_x, 0.0);
+    hi_x = @min(hi_x, wf);
+    lo_y = @max(lo_y, 0.0);
+    hi_y = @min(hi_y, hf);
+    if (hi_x <= lo_x or hi_y <= lo_y) return;
+
+    const px0: i64 = @intFromFloat(@floor(lo_x));
+    const px1: i64 = @min(@as(i64, @intCast(surf.width)), @as(i64, @intFromFloat(@ceil(hi_x))));
+    const py0: i64 = @intFromFloat(@floor(lo_y));
+    const py1: i64 = @min(@as(i64, @intCast(surf.height)), @as(i64, @intFromFloat(@ceil(hi_y))));
+    if (px1 <= px0 or py1 <= py0) return;
+
+    const a: u32 = rgba[3];
+    const pr: u32 = premul(rgba[0], rgba[3]);
+    const pg: u32 = premul(rgba[1], rgba[3]);
+    const pb: u32 = premul(rgba[2], rgba[3]);
+    const solid: u32 = word(@intCast(pr), @intCast(pg), @intCast(pb), rgba[3]);
+
+    const cl_x0 = if (clip) |cl| edge(cl.x0) else 0;
+    const cl_x1 = if (clip) |cl| edge(cl.x1) else 0;
+    const cl_y0 = if (clip) |cl| edge(cl.y0) else 0;
+    const cl_y1 = if (clip) |cl| edge(cl.y1) else 0;
+
+    var rowbuf: [TILE]u32 = undefined;
+
+    var y: i64 = py0;
+    while (y < py1) : (y += 1) {
+        var cx: [SUB][MAXC]f64 = undefined;
+        var cd: [SUB][MAXC]i8 = undefined;
+        var nc: [SUB]usize = undefined;
+
+        var k: usize = 0;
+        while (k < SUB) : (k += 1) {
+            const sy = @as(f64, @floatFromInt(y)) + (@as(f64, @floatFromInt(k)) + 0.5) / SUBF;
+            var n: usize = 0;
+            for (polys) |poly| {
+                var i: usize = 0;
+                while (i < poly.len) : (i += 1) {
+                    const a0 = poly[i];
+                    const b0 = poly[if (i + 1 == poly.len) 0 else i + 1];
+                    if ((a0.y <= sy) != (b0.y <= sy)) {
+                        if (n < MAXC) {
+                            cx[k][n] = a0.x + (sy - a0.y) / (b0.y - a0.y) * (b0.x - a0.x);
+                            cd[k][n] = if (b0.y > a0.y) 1 else -1;
+                            n += 1;
+                        }
+                    }
+                }
+            }
+            var ix: usize = 1;
+            while (ix < n) : (ix += 1) {
+                const kx = cx[k][ix];
+                const kd = cd[k][ix];
+                var j: usize = ix;
+                while (j > 0 and cx[k][j - 1] > kx) : (j -= 1) {
+                    cx[k][j] = cx[k][j - 1];
+                    cd[k][j] = cd[k][j - 1];
+                }
+                cx[k][j] = kx;
+                cd[k][j] = kd;
+            }
+            nc[k] = n;
+        }
+
+        // spans per sub-scanline, by rule
+        var sx: [SUB][MAXC / 2]f64 = undefined;
+        var ex: [SUB][MAXC / 2]f64 = undefined;
+        var ns: [SUB]usize = undefined;
+        k = 0;
+        while (k < SUB) : (k += 1) {
+            var m: usize = 0;
+            const n = nc[k];
+            if (rule == .even_odd) {
+                var i: usize = 0;
+                while (i + 1 < n) : (i += 2) {
+                    sx[k][m] = cx[k][i];
+                    ex[k][m] = cx[k][i + 1];
+                    m += 1;
+                }
+            } else {
+                var wnum: i32 = 0;
+                var i: usize = 0;
+                while (i < n) : (i += 1) {
+                    const before = wnum;
+                    wnum += cd[k][i];
+                    if (before == 0 and wnum != 0) {
+                        sx[k][m] = cx[k][i];
+                    } else if (before != 0 and wnum == 0) {
+                        ex[k][m] = cx[k][i];
+                        m += 1;
+                    }
+                }
+            }
+            ns[k] = m;
+        }
+
+        const clipy: u32 = if (clip != null) axisCov(cl_y0, cl_y1, y) else 256;
+        if (clipy == 0) continue;
+
+        var tx: i64 = px0;
+        while (tx < px1) {
+            const tw_i: i64 = @min(@as(i64, TILE), px1 - tx);
+            const tw: usize = @intCast(tw_i);
+            @memset(rowbuf[0..tw], 0);
+            var any = false;
+
+            k = 0;
+            while (k < SUB) : (k += 1) {
+                var m: usize = 0;
+                while (m < ns[k]) : (m += 1) {
+                    var lo = sx[k][m];
+                    var hi = ex[k][m];
+                    if (hi <= lo) continue;
+                    const tlo: f64 = @floatFromInt(tx);
+                    const thi: f64 = @floatFromInt(tx + tw_i);
+                    if (lo < tlo) lo = tlo;
+                    if (hi > thi) hi = thi;
+                    if (hi <= lo) continue;
+                    var pxa: i64 = @intFromFloat(@floor(lo));
+                    const pxe: i64 = @min(tx + tw_i, @as(i64, @intFromFloat(@ceil(hi))));
+                    while (pxa < pxe) : (pxa += 1) {
+                        const pl: f64 = @floatFromInt(pxa);
+                        const phi = @min(hi, pl + 1.0);
+                        const plo = @max(lo, pl);
+                        if (phi > plo) {
+                            const add: u32 = @intFromFloat((phi - plo) * 255.0 + 0.5);
+                            if (add > 0) {
+                                rowbuf[@intCast(pxa - tx)] += add;
+                                any = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (any) {
+                const row: [*]u8 = surf.data + @as(usize, @intCast(y)) * surf.stride;
+                var x: i64 = tx;
+                while (x < tx + tw_i) : (x += 1) {
+                    const acc = rowbuf[@intCast(x - tx)];
+                    if (acc == 0) continue;
+                    var cov: u32 = @min(255, (acc + SUB / 2) / SUB);
+                    if (clip != null) {
+                        const clipx = axisCov(cl_x0, cl_x1, x);
+                        cov = @min(255, (cov * clipx * clipy + 32768) >> 16);
+                        if (cov == 0) continue;
+                    }
+                    const p: [*]u8 = row + @as(usize, @intCast(x)) * 4;
+                    if (a == 255 and cov == 255) {
+                        store(p, solid);
+                        continue;
+                    }
+                    const sr = mul8(pr, cov);
+                    const sg = mul8(pg, cov);
+                    const sb = mul8(pb, cov);
+                    const sa = mul8(a, cov);
+                    const ia = 255 - sa;
+                    const d = @as(u32, p[0]) | (@as(u32, p[1]) << 8) | (@as(u32, p[2]) << 16) | (@as(u32, p[3]) << 24);
+                    const ob = sb + mul8(d & 0xff, ia);
+                    const og = sg + mul8((d >> 8) & 0xff, ia);
+                    const orr = sr + mul8((d >> 16) & 0xff, ia);
+                    const oa = sa + mul8((d >> 24) & 0xff, ia);
+                    store(p, word(@intCast(@min(orr, 255)), @intCast(@min(og, 255)), @intCast(@min(ob, 255)), @intCast(@min(oa, 255))));
+                }
+            }
+            tx += tw_i;
+        }
+    }
+}
+
+/// OVER: fill a rect with per-corner chamfers/rounds/scallops, one polygon, one pass.
+pub fn fillChamfer(surf: Surface, x: f64, y: f64, w: f64, h: f64, corners: Corners, rgba: [4]u8, clip: ?Clip) void {
+    if (w <= 0.0 or h <= 0.0) return;
+    var poly: Poly = .{};
+    chamferPoly(x, y, w, h, corners, 0.0, &poly);
+    if (poly.n < 3) return;
+    const polys = [_][]const Point{poly.slice()};
+    fillPoly(surf, &polys, .winding, rgba, clip);
+}
+
+/// OVER: the ring between the outer chamfered rect and its inset twin — border
+/// with mitred corners, filled even-odd in ONE pass, so a corner pixel blends
+/// once and never twice (the overlap that makes stroked chamfers look cheap).
+pub fn strokeChamfer(surf: Surface, x: f64, y: f64, w: f64, h: f64, corners: Corners, weight: f64, rgba: [4]u8, clip: ?Clip) void {
+    if (w <= 0.0 or h <= 0.0) return;
+    var outer: Poly = .{};
+    chamferPoly(x, y, w, h, corners, 0.0, &outer);
+    if (outer.n < 3) return;
+    if (weight <= 0.0 or w <= 2.0 * weight or h <= 2.0 * weight) {
+        const polys1 = [_][]const Point{outer.slice()};
+        fillPoly(surf, &polys1, .winding, rgba, clip);
+        return;
+    }
+    var inner: Poly = .{};
+    chamferPoly(x + weight, y + weight, w - 2.0 * weight, h - 2.0 * weight, corners, weight, &inner);
+    if (inner.n < 3) {
+        const polys1 = [_][]const Point{outer.slice()};
+        fillPoly(surf, &polys1, .winding, rgba, clip);
+        return;
+    }
+    const polys = [_][]const Point{ outer.slice(), inner.slice() };
+    fillPoly(surf, &polys, .even_odd, rgba, clip);
+}

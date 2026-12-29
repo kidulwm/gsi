@@ -1,6 +1,6 @@
 //! Allocator that fails after N allocations, useful for making sure out of
 //! memory conditions are handled correctly.
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const mem = std.mem;
 const FailingAllocator = @This();
 

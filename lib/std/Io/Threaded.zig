@@ -6,7 +6,7 @@ const is_windows = native_os == .windows;
 const is_darwin = native_os.isDarwin();
 const is_debug = builtin.mode == .debug;
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const net = std.Io.net;
 const File = std.Io.File;

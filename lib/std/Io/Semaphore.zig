@@ -4,7 +4,7 @@
 //! This API supports static initialization and does not require deinitialization.
 const Semaphore = @This();
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const testing = std.testing;
 

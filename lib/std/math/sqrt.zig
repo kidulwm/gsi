@@ -1,4 +1,4 @@
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const math = std.math;
 const expect = std.testing.expect;
 const TypeId = std.builtin.TypeId;

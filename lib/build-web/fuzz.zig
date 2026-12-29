@@ -235,7 +235,7 @@ fn unpackSourcesInner(tar_bytes: []u8) !void {
                     // directory per module. This in turn requires compiler enhancements to allow
                     // the build system to actually discover the required information.
                     const mod_name, const is_module_root = p: {
-                        if (std.mem.find(u8, file_name, "std/")) |i| break :p .{ "std", std.mem.eql(u8, file_name[i + 4 ..], "std.zig") };
+                        if (std.mem.find(u8, file_name, "std/")) |i| break :p .{ "std", std.mem.eql(u8, file_name[i + 4 ..], "std.gsi") };
                         if (std.mem.endsWith(u8, file_name, "/builtin.zig")) break :p .{ "builtin", true };
                         break :p .{ "root", std.mem.endsWith(u8, file_name, "/root.zig") };
                     };

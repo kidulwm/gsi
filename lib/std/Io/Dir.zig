@@ -4,7 +4,7 @@ const root = @import("root");
 const builtin = @import("builtin");
 const native_os = builtin.os.tag;
 
-const std = @import("../std.zig");
+const std = @import("../std.gsi");
 const Io = std.Io;
 const File = Io.File;
 const assert = std.debug.assert;

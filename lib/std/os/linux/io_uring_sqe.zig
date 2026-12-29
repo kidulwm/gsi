@@ -1,7 +1,7 @@
 //! Contains only the definition of `io_uring_sqe`.
 //! Split into its own file to compartmentalize the initialization methods.
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const linux = std.os.linux;
 
 pub const io_uring_sqe = extern struct {

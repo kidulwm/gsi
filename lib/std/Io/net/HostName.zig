@@ -7,7 +7,7 @@ const HostName = @This();
 const builtin = @import("builtin");
 const native_os = builtin.os.tag;
 
-const std = @import("../../std.zig");
+const std = @import("../../std.gsi");
 const Io = std.Io;
 const IpAddress = Io.net.IpAddress;
 const Ip6Address = Io.net.Ip6Address;

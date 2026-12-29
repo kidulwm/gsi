@@ -2,7 +2,7 @@
 //! <https://tools.ietf.org/html/rfc3986>. Does not do perfect grammar and
 //! character class checking, but should be robust against URIs in the wild.
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const testing = std.testing;
 const Uri = @This();
 const Allocator = std.mem.Allocator;

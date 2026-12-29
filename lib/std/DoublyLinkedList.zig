@@ -9,7 +9,7 @@
 //! * Inserting a new element before an existing element.
 //! * Pushing or popping an element from the end of the list.
 
-const std = @import("std.zig");
+const std = @import("std.gsi");
 const debug = std.debug;
 const assert = debug.assert;
 const testing = std.testing;
